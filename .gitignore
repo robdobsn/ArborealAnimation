@@ -23,7 +23,6 @@ package-lock.json
 *.code-workspace
 
 # Large data files (projects)
-projects/*/videos/
 projects/*/intermediate/*.pkl
 
 # Exclude all project folders except example

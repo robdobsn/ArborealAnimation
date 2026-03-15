@@ -1,0 +1,148 @@
+"""
+Background asyncio task that continuously sends Art-Net packets to the Teensy.
+
+The sender loop runs at ~10 FPS and delegates LED pattern generation to
+pluggable *mode* objects (see :mod:`ledcontrolserver.modes`).  Each mode is
+a subclass of :class:`~ledcontrolserver.modes.base.PatternMode` that
+computes the desired universe state for one frame.  The base class owns the
+diff-based sending infrastructure so individual modes stay focused on
+pattern logic.
+
+Key design decisions
+--------------------
+* **Inter-packet delay** – the Teensy 4.1 Ethernet stack has a small UDP
+  receive buffer and silently drops packets that arrive in a burst.
+  A 3 ms ``asyncio.sleep`` is inserted between every ``send_dmx`` call.
+
+* **Change-only (diff) sending** – handled by
+  :class:`~ledcontrolserver.modes.base.PatternMode`.
+
+* **Round-robin refresh** – a few unchanged universes are retransmitted each
+  frame to recover from transient packet loss.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+
+from .artnet import ArtNetSender
+from .modes import FindMode, SequentialLocateMode, ParallelLocateMode, ClearMode
+from .modes.animate import AnimateMode
+from .modes.base import PatternMode
+from .state import AppState, Mode, state_changed
+
+log = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Tuning constants
+# ---------------------------------------------------------------------------
+FRAME_INTERVAL = 0.1  # 100 ms → ~10 FPS
+
+
+class ArtNetSenderLoop:
+    """Manages the background sending loop, delegating to the active mode."""
+
+    def __init__(self, state: AppState) -> None:
+        self.state = state
+        self.artnet = ArtNetSender()
+        self._task: asyncio.Task | None = None  # type: ignore[type-arg]
+        self._last_mode: Mode | None = None
+
+        # Instantiate one of each mode; they are lightweight and keep their
+        # own sequence-tracking state.
+        self._modes: dict[Mode, PatternMode] = {
+            Mode.FIND: FindMode(self.artnet),
+            Mode.SIMPLE_LOCATE: SequentialLocateMode(self.artnet),
+            Mode.SEQUENTIAL_LOCATE: SequentialLocateMode(self.artnet),
+            Mode.PARALLEL_LOCATE: ParallelLocateMode(self.artnet),
+            Mode.CLEAR: ClearMode(self.artnet),
+            Mode.ANIMATE: AnimateMode(self.artnet),
+        }
+        # Let the two sequential aliases share the same instance.
+        self._modes[Mode.SEQUENTIAL_LOCATE] = self._modes[Mode.SIMPLE_LOCATE]
+
+        # Frame timing diagnostics
+        self._frame_count: int = 0
+        self._diag_total_ms: float = 0.0
+
+    # ------------------------------------------------------------------
+    # Lifecycle
+    # ------------------------------------------------------------------
+
+    async def start(self) -> None:
+        """Start the background sender loop."""
+        self._task = asyncio.create_task(self._loop())
+
+    async def stop(self) -> None:
+        """Stop the background sender loop and turn off LEDs."""
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+            self._task = None
+        # Best-effort turn off
+        try:
+            self.artnet.send_all_black()
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------------
+    # Main loop
+    # ------------------------------------------------------------------
+
+    async def _loop(self) -> None:
+        """Main send loop running at ~10 FPS, waking immediately on state changes."""
+        while True:
+            try:
+                if self.state.teensy_ip and self.artnet.target_ip != self.state.teensy_ip:
+                    self.artnet.set_target(self.state.teensy_ip)
+                    # Invalidate every mode's diff cache when the target changes.
+                    for mode in self._modes.values():
+                        mode.reset()
+
+                if self.state.sending and self.artnet.target_ip:
+                    await self._send_frame()
+
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("Sender loop error")
+
+            state_changed.clear()
+            try:
+                await asyncio.wait_for(state_changed.wait(), timeout=FRAME_INTERVAL)
+            except asyncio.TimeoutError:
+                pass
+
+    # ------------------------------------------------------------------
+    # Frame dispatch
+    # ------------------------------------------------------------------
+
+    async def _send_frame(self) -> None:
+        """Dispatch one frame to the active mode."""
+        t0 = time.monotonic()
+
+        current_mode = self.state.mode
+        mode_obj = self._modes.get(current_mode)
+
+        # Detect mode transitions — reset the newly active mode.
+        if current_mode != self._last_mode:
+            if mode_obj is not None:
+                mode_obj.reset()
+            self._last_mode = current_mode
+
+        if mode_obj is not None:
+            await mode_obj.send_frame(self.state)
+
+        # Timing diagnostics — log every 100 frames
+        elapsed_ms = (time.monotonic() - t0) * 1000
+        self._diag_total_ms += elapsed_ms
+        self._frame_count += 1
+        if self._frame_count % 100 == 0:
+            avg = self._diag_total_ms / 100
+            log.info("Frame timing: last=%.1fms  avg(100)=%.1fms", elapsed_ms, avg)
+            self._diag_total_ms = 0.0

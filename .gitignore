@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+*.egg-info/
+dist/
+uv.lock
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+package-lock.json
+
+# PlatformIO / C++
+.pio/
+*.o
+*.elf
+
+# IDE
+.idea/
+*.swp
+*.code-workspace
+
+# Large data files (projects)
+projects/*/videos/
+projects/*/intermediate/*.pkl
+
+# Exclude all project folders except example
+projects/*
+!projects/example/
+
+# OS
+.DS_Store
+Thumbs.db

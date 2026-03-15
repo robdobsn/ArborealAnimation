@@ -1,0 +1,64 @@
+# ArborialAnimation Configuration
+# This file contains default settings shared across locate, simulator, and server
+
+# Project settings
+project:
+  # Default project name to use when not specified on command line
+  default_name: tree
+  
+  # Default intensity filter for video selection
+  # Options: "all" (use all videos), "100" (100% only), "50" (50% only)
+  # Can be overridden via --intensity command line argument
+  default_intensity: all
+  
+  # Root directory containing project folders
+  # Can be absolute or relative to this config file
+  projects_root: projects
+
+# Post-processing settings
+post_processing:
+  # Subdirectory for intermediate CSV files (relative to project directory)
+  intermediate_subdir: intermediate
+  
+  # Subdirectory for output files (relative to project directory)
+  output_subdir: output
+  
+  # Default output filename for LED positions
+  output_filename: led_positions.csv
+  
+  # Phase 1 settings
+  phase1:
+    cache_frames: 100
+    history_size: 30
+    threshold_value: 100
+    min_radius: 5.0
+    sync_threshold: 50.0
+    
+    # Performance optimization settings
+    processing_scale: 0.5  # Scale factor for frame processing (0.5 = 50% size, 4x faster)
+    store_grayscale: true  # Store background model as grayscale to avoid repeated conversions
+    skip_frame_copies: true  # Only copy frames when display is enabled
+    dilation_iterations: 1  # Number of dilation iterations (reduced from 2 for speed)
+    optimize_sync_detection: true  # Skip connected components when clearly not a sync frame
+  
+  # Phase 2 settings
+  phase2:
+    target_height_mm: 1200.0
+    fov_deg: 60.0
+
+# Display settings
+display:
+  # Maximum dimension for video display windows in pixels
+  max_window_size: 1200
+  max_window_width: 2000
+  
+  # Text overlay settings
+  text:
+    # Font scale factor for overlay text
+    scale: 2.0
+    # Text thickness (line width)
+    thickness: 2
+    # Line height in pixels
+    line_height: 60
+    # Padding around text boxes in pixels
+    padding: 50

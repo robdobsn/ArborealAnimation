@@ -1,0 +1,23 @@
+[project]
+name = "ledcontrolserver"
+version = "0.1.0"
+description = "LED Control Server - Web UI for controlling Art-Net LED strips driven by Teensy 4.1"
+readme = "README.md"
+authors = [
+    { name = "Rob Dobson", email = "robdobsn@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.34.0",
+    "numpy>=1.24.0",
+    "pandas>=2.0.0",
+    "pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.26,<0.10.0"]
+build-backend = "uv_build"
+
+[project.scripts]
+ledcontrolserver = "ledcontrolserver.main:run"

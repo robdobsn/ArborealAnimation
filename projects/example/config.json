@@ -1,0 +1,86 @@
+{
+    "project": {
+        "description": "Example project (extracted from tree)"
+    },
+    "videos": [{
+            "filename": "videos/VID_20260313_204543_029.mp4",
+            "camera_height_mm": 1400,
+            "camera_distance_mm": 4000,
+            "camera_angle_deg": 0,
+            "lowest_led_height_mm": 300,
+            "highest_led_height_mm": 4000,
+            "led_span_mm": 3000,
+            "intensity_percent": 100
+        },
+        {
+            "filename": "videos/VID_20260313_205105_030.mp4",
+            "camera_height_mm": 1400,
+            "camera_distance_mm": 4000,
+            "camera_angle_deg": 45,
+            "lowest_led_height_mm": 300,
+            "highest_led_height_mm": 4000,
+            "led_span_mm": 2800,
+            "intensity_percent": 100
+        },
+        {
+            "filename": "videos/VID_20260313_205737_032.mp4",
+            "camera_height_mm": 1400,
+            "camera_distance_mm": 4000,
+            "camera_angle_deg": 90,
+            "lowest_led_height_mm": 100,
+            "highest_led_height_mm": 4000,
+            "led_span_mm": 3200,
+            "intensity_percent": 100
+        },
+        {
+            "filename": "videos/VID_20260313_210404_033.mp4",
+            "camera_height_mm": 1400,
+            "camera_distance_mm": 4000,
+            "camera_angle_deg": 135,
+            "lowest_led_height_mm": 100,
+            "highest_led_height_mm": 4000,
+            "led_span_mm": 3000,
+            "intensity_percent": 100
+        },
+        {
+            "filename": "videos/VID_20260313_211143_035.mp4",
+            "camera_height_mm": 1400,
+            "camera_distance_mm": 4000,
+            "camera_angle_deg": 180,
+            "lowest_led_height_mm": 100,
+            "highest_led_height_mm": 4000,
+            "led_span_mm": 2800,
+            "intensity_percent": 50
+        },
+        {
+            "filename": "videos/VID_20260313_212430_038.mp4",
+            "camera_height_mm": 1400,
+            "camera_distance_mm": 4000,
+            "camera_angle_deg": 225,
+            "lowest_led_height_mm": 100,
+            "highest_led_height_mm": 4000,
+            "led_span_mm": 2600,
+            "intensity_percent": 100
+        },
+        {
+            "filename": "videos/VID_20260313_213609_040.mp4",
+            "camera_height_mm": 1400,
+            "camera_distance_mm": 4000,
+            "camera_angle_deg": 270,
+            "lowest_led_height_mm": 100,
+            "highest_led_height_mm": 4000,
+            "led_span_mm": 3200,
+            "intensity_percent": 50
+        },
+        {
+            "filename": "videos/VID_20260313_214751_041.mp4",
+            "camera_height_mm": 1400,
+            "camera_distance_mm": 4000,
+            "camera_angle_deg": 315,
+            "lowest_led_height_mm": 100,
+            "highest_led_height_mm": 4000,
+            "led_span_mm": 2800,
+            "intensity_percent": 100
+        }
+    ]
+}

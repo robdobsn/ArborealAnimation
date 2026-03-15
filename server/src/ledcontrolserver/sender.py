@@ -32,6 +32,7 @@ from .modes import FindMode, SequentialLocateMode, ParallelLocateMode, ClearMode
 from .modes.animate import AnimateMode
 from .modes.base import PatternMode
 from .state import AppState, Mode, state_changed
+from .websocket import broadcaster
 
 log = logging.getLogger(__name__)
 
@@ -134,9 +135,18 @@ class ArtNetSenderLoop:
             if mode_obj is not None:
                 mode_obj.reset()
             self._last_mode = current_mode
+            # Notify WebSocket clients of mode change
+            anim_name = self.state.animate.animation_name if current_mode == Mode.ANIMATE else ""
+            await broadcaster.broadcast_mode(current_mode.value, anim_name)
 
         if mode_obj is not None:
             await mode_obj.send_frame(self.state)
+
+            # Broadcast LED colours to WebSocket simulation clients
+            if broadcaster.has_clients:
+                rgb = mode_obj.get_led_colors(self.state)
+                if rgb is not None:
+                    await broadcaster.broadcast_frame(rgb)
 
         # Timing diagnostics — log every 100 frames
         elapsed_ms = (time.monotonic() - t0) * 1000

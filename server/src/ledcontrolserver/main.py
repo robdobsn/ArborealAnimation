@@ -10,13 +10,15 @@ from pathlib import Path
 from typing import AsyncIterator
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from .state import state
 from .sender import ArtNetSenderLoop
 from .routes.api import router as api_router
+from .websocket import broadcaster, load_led_positions_json
+from . import project
 
 STATIC_DIR = Path(__file__).parent.parent.parent / "static"
 
@@ -37,6 +39,42 @@ app = FastAPI(title="LED Control Server", lifespan=lifespan)
 
 # Mount API routes
 app.include_router(api_router)
+
+
+@app.get("/api/led-positions")
+async def get_led_positions() -> dict:
+    """Return 3D LED positions from the active project."""
+    data = load_led_positions_json(str(project.led_positions_path()))
+    if data is None:
+        return {"num_leds": 0, "led_indices": [], "positions": []}
+    return data
+
+
+@app.websocket("/ws/simulation")
+async def simulation_ws(ws: WebSocket) -> None:
+    """Stream LED frame data to the 3D simulation viewer."""
+    await broadcaster.connect(ws)
+    # Send init message with LED positions
+    import json
+    data = load_led_positions_json(str(project.led_positions_path()))
+    if data is not None:
+        await ws.send_text(json.dumps({"type": "init", **data}))
+    else:
+        await ws.send_text(json.dumps({"type": "init", "num_leds": 0, "led_indices": [], "positions": []}))
+    # Send current mode
+    await ws.send_text(json.dumps({
+        "type": "mode",
+        "mode": state.mode.value,
+        "animation_name": state.animate.animation_name if state.mode.value == "animate" else "",
+    }))
+    try:
+        # Keep the connection alive — client doesn't send data
+        while True:
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await broadcaster.disconnect(ws)
 
 # Serve built frontend (static files)
 if STATIC_DIR.is_dir():

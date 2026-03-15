@@ -94,6 +94,7 @@ class AnimateMode(PatternMode):
         self._last_time: float | None = None
         self._led_positions: np.ndarray | None = None
         self._cached_path: str = ""
+        self._last_rgb: np.ndarray | None = None
 
     def reset(self) -> None:
         super().reset()
@@ -101,6 +102,11 @@ class AnimateMode(PatternMode):
         self._last_key = ()
         self._elapsed = 0.0
         self._last_time = None
+        self._last_rgb = None
+
+    def get_led_colors(self, state) -> np.ndarray | None:
+        """Return the last computed RGB array directly (no universe reconstruction)."""
+        return self._last_rgb
 
     async def generate_frame(self, state: AppState) -> dict[int, bytes] | None:
         # Lazy import so the animations package is only loaded when animate mode is active.
@@ -161,4 +167,5 @@ class AnimateMode(PatternMode):
         elif n > total_leds:
             rgb = rgb[:total_leds]
 
+        self._last_rgb = rgb
         return _rgb_to_universes(rgb, anim.strip_counts)

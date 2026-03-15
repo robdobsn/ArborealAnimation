@@ -14,6 +14,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 if TYPE_CHECKING:
     from ..artnet import ArtNetSender
     from ..state import AppState
@@ -93,6 +95,19 @@ class PatternMode(abc.ABC):
             since the last call and no retransmission is needed.
         """
 
+    def get_led_colors(self, state: AppState) -> np.ndarray | None:
+        """Return the current per-LED RGB as (N, 3) float [0, 1] array.
+
+        The default implementation reconstructs from the last-sent universe
+        data.  Modes that already have the RGB array (e.g. AnimateMode)
+        should override this for efficiency.
+
+        Returns None if no frame has been sent yet.
+        """
+        if not self._last_sent:
+            return None
+        return self._universes_to_led_colors(self._last_sent, state)
+
     # ------------------------------------------------------------------
     # Diff-based universe sender
     # ------------------------------------------------------------------
@@ -163,3 +178,32 @@ class PatternMode(abc.ABC):
             offset += count
         last = len(strip_counts) - 1
         return (last, strip_counts[last] - 1)
+
+    @staticmethod
+    def _universes_to_led_colors(
+        universes: dict[int, bytes], state: AppState
+    ) -> np.ndarray:
+        """Reconstruct per-LED (N, 3) float [0, 1] RGB from universe data."""
+        from ..artnet import ArtNetSender  # noqa: PLC0415
+
+        strip_counts = state.saved_strip_led_counts
+        total = sum(strip_counts)
+        result = np.zeros((total, 3), dtype=np.float32)
+        led_offset = 0
+        for strip_idx, count in enumerate(strip_counts):
+            base_universe = strip_idx * ArtNetSender.UNIVERSES_PER_STRIP
+            for u in range(ArtNetSender.UNIVERSES_PER_STRIP):
+                univ = base_universe + u
+                data = universes.get(univ)
+                if data is None:
+                    continue
+                start_led = u * ArtNetSender.LEDS_PER_UNIVERSE
+                n_leds = min(len(data) // 3, ArtNetSender.LEDS_PER_UNIVERSE)
+                for i in range(n_leds):
+                    global_idx = led_offset + start_led + i
+                    if global_idx < total:
+                        result[global_idx, 0] = data[i * 3] / 255.0
+                        result[global_idx, 1] = data[i * 3 + 1] / 255.0
+                        result[global_idx, 2] = data[i * 3 + 2] / 255.0
+            led_offset += count
+        return result

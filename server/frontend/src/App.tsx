@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Container, Navbar, Form, InputGroup, Button, Badge, Dropdown, Spinner } from 'react-bootstrap';
+import { Container, Navbar, Form, InputGroup, Button, Badge, Dropdown, Spinner, ButtonGroup } from 'react-bootstrap';
 import StripSelector from './components/StripSelector';
 import ModeSelector from './components/ModeSelector';
 import FindMode from './components/FindMode';
 import SimpleLocateMode from './components/SimpleLocateMode';
 import ParallelLocateMode from './components/ParallelLocateMode';
 import AnimateMode from './components/AnimateMode';
+import SimulationView from './components/SimulationView';
+import { useSimulationStream } from './hooks/useSimulationStream';
 import * as api from './api';
 import type { FindSettings, SimpleLocateSettings, ParallelLocateSettings, AnimateSettings, Mode, ServerStatus } from './types';
 import type { DiscoveredDevice } from './api';
 
 const LS_IP_KEY = 'teensy_ip';
+
+type ViewTab = 'controls' | '3d';
 
 function App() {
   const [status, setStatus] = useState<ServerStatus | null>(null);
@@ -19,6 +23,9 @@ function App() {
   const [discovering, setDiscovering] = useState(false);
   const [devices, setDevices] = useState<DiscoveredDevice[]>([]);
   const [showDevices, setShowDevices] = useState(false);
+  const [activeView, setActiveView] = useState<ViewTab>('controls');
+
+  const simData = useSimulationStream();
 
   // Poll status periodically
   useEffect(() => {
@@ -258,6 +265,33 @@ function App() {
         </Container>
       </Navbar>
 
+      {/* View toggle */}
+      <Container className="mt-2 mb-2">
+        <ButtonGroup size="sm" className="w-100">
+          <Button
+            variant={activeView === 'controls' ? 'primary' : 'outline-primary'}
+            onClick={() => setActiveView('controls')}
+          >
+            Controls
+          </Button>
+          <Button
+            variant={activeView === '3d' ? 'primary' : 'outline-primary'}
+            onClick={() => setActiveView('3d')}
+          >
+            3D View
+          </Button>
+        </ButtonGroup>
+      </Container>
+
+      {/* 3D Simulation View */}
+      {activeView === '3d' && (
+        <div style={{ height: 'calc(100vh - 120px)', width: '100%' }}>
+          <SimulationView data={simData} />
+        </div>
+      )}
+
+      {/* Controls View */}
+      {activeView === 'controls' && (
       <Container>
         {/* Mode selector */}
         <ModeSelector mode={status?.mode ?? 'find'} onChange={handleModeChange} />
@@ -321,6 +355,7 @@ function App() {
           </Button>
         </div>
       </Container>
+      )}
     </>
   );
 }

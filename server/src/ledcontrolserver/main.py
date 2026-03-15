@@ -104,7 +104,7 @@ def run() -> None:
     args = parser.parse_args()
 
     if args.project:
-        os.environ["ARBORIALANIMATION_PROJECT"] = args.project
+        os.environ["ARBOREALANIMATION_PROJECT"] = args.project
 
     uvicorn.run(
         "ledcontrolserver.main:app",

@@ -2,7 +2,7 @@
 Project folder resolution for the LED control server.
 
 Resolves the active project directory from (in priority order):
-1. ``ARBORIALANIMATION_PROJECT`` environment variable (set by CLI ``--project``)
+1. ``ARBOREALANIMATION_PROJECT`` environment variable (set by CLI ``--project``)
 2. ``default_name`` in the root ``config.yaml``
 3. Hardcoded fallback ``"parallelTree"``
 
@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 
 # server/ is 3 levels up from this file (ledcontrolserver/ -> src/ -> server/)
 _SERVER_DIR = Path(__file__).resolve().parent.parent.parent
-_ROOT_DIR = _SERVER_DIR.parent  # ArborialAnimation root
+_ROOT_DIR = _SERVER_DIR.parent  # ArborealAnimation root
 
 
 def _read_config_yaml() -> dict:
@@ -43,7 +43,7 @@ def _resolve() -> tuple[str, Path]:
     cfg = _read_config_yaml()
     project_cfg = cfg.get("project", {})
 
-    name = os.environ.get("ARBORIALANIMATION_PROJECT") or project_cfg.get(
+    name = os.environ.get("ARBOREALANIMATION_PROJECT") or project_cfg.get(
         "default_name", "parallelTree"
     )
     projects_root = project_cfg.get("projects_root", "projects")

@@ -1,4 +1,4 @@
-# Arborial Animation
+# Arboreal Animation
 
 End-to-end toolkit for an addressable LED installation - focusing primarily on my tree! — map thousands of physical LED positions in 3D space and drive them with real-time animations and simulation.
 

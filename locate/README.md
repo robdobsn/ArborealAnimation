@@ -1,4 +1,4 @@
-# Arborial Animation - Locate — LED 3D Position Scanning
+# Arboreal Animation - Locate — LED 3D Position Scanning
 
 Map the physical 3D positions of every addressable LED on a tree (or other installation) by recording video from multiple angles while the LEDs flash in binary-encoded patterns, then processing the video to triangulate every LED's coordinates.
 

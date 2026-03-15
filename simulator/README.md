@@ -1,4 +1,4 @@
-# Arborial Animation Simulator
+# Arboreal Animation Simulator
 
 Visualises LED animation patterns using the 3D LED positions computed by the locate pipeline (Phase 4). The simulator projects LEDs onto a video frame from the selected camera angle and renders animations in real time.
 

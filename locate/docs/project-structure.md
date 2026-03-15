@@ -2,10 +2,10 @@
 
 ## Repository Layout
 
-The locate system lives in `locate/` within the larger ArborialAnimation repository:
+The locate system lives in `locate/` within the larger ArborealAnimation repository:
 
 ```
-ArborialAnimation/
+ArborealAnimation/
   config.yaml             # Global default settings (shared across locate, server, simulator)
   patterns/               # Animation pattern plugins (fire, rain, fountain, etc.)
   simulator/              # 3D LED visualization and animation

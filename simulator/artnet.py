@@ -3,7 +3,7 @@ Minimal Art-Net DMX sender for the LED simulator.
 
 Provides :class:`ArtNetSender` — a synchronous UDP sender compatible with
 the Teensy 4.1-based LED controller firmware.  Based on the ArtNetSender
-from the ArborialAnimation LED control server.
+from the ArborealAnimation LED control server.
 """
 
 from __future__ import annotations

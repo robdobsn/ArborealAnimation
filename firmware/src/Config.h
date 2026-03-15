@@ -1,4 +1,4 @@
-// Config.h — Shared compile-time constants for the ArborialAnimation Art-Net node.
+// Config.h — Shared compile-time constants for the ArborealAnimation Art-Net node.
 #pragma once
 #include <cstdint>
 
@@ -29,7 +29,7 @@ constexpr unsigned long ACTIVITY_LED_TOTAL_MS = 70;
 constexpr unsigned long STATS_INTERVAL_MS    = 1000;
 
 // Device identity (used in ArtPollReply)
-constexpr char NODE_SHORT_NAME[] = "ArborialAnim-T41";
-constexpr char NODE_LONG_NAME[]  = "ArborialAnimation Teensy 4.1 Art-Net Node";
+constexpr char NODE_SHORT_NAME[] = "ArborealAnim-T41";
+constexpr char NODE_LONG_NAME[]  = "ArborealAnimation Teensy 4.1 Art-Net Node";
 
 }  // namespace Config

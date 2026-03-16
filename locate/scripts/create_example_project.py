@@ -70,7 +70,10 @@ def find_best_cycle(ph1_df: pd.DataFrame, start_frame: int, end_frame: int | Non
     Picks the cycle whose sync ON-frames have the highest median bright_pixels,
     as a proxy for good LED visibility / camera exposure.
 
-    Returns a dict with cycle_index, first_frame, last_frame, num_steps.
+    Returns a dict with cycle_index, first_frame, last_frame, clip_end_frame,
+    num_steps.  ``clip_end_frame`` extends into the next cycle's sync header
+    so that PostProcPh1 can detect two consecutive sync headers and bound a
+    complete cycle.
     """
     cycles = sorted(c for c in ph1_df["cycle_index"].unique() if c >= 0)
     if not cycles:
@@ -105,6 +108,32 @@ def find_best_cycle(ph1_df: pd.DataFrame, start_frame: int, end_frame: int | Non
                 "last_frame": f_max,
                 "num_steps": len(cdf["step_index"].unique()),
             }
+
+    if best is None:
+        return best
+
+    # ---- Extend clip to include the next cycle's sync header ----
+    # PostProcPh1.segment_cycles() requires two consecutive sync headers to
+    # define a complete cycle.  The extracted clip must therefore contain the
+    # sync pattern from the NEXT cycle as well.
+    ci = best["cycle_index"]
+    next_cycles = [c for c in cycles if c > ci]
+
+    if next_cycles:
+        next_cdf = ph1_df[ph1_df["cycle_index"] == next_cycles[0]]
+        # The sync header is 7 edges spanning steps 0-6.  Include through
+        # step 6 of the next cycle so detect_sync_headers sees all 7 edges.
+        next_sync = next_cdf[next_cdf["step_index"] <= 6]
+        if not next_sync.empty:
+            best["clip_end_frame"] = int(next_sync["frame_index"].max())
+        else:
+            # Fallback: estimate from step width
+            step_frames_est = (best["last_frame"] - best["first_frame"]) / max(1, best["num_steps"])
+            best["clip_end_frame"] = best["last_frame"] + int(step_frames_est * 8)
+    else:
+        # No next cycle in the data — estimate sync header span
+        step_frames_est = (best["last_frame"] - best["first_frame"]) / max(1, best["num_steps"])
+        best["clip_end_frame"] = best["last_frame"] + int(step_frames_est * 8)
 
     return best
 
@@ -231,13 +260,15 @@ def main() -> int:
 
         print(f"  Best cycle: {cycle['cycle_index']} "
               f"(frames {cycle['first_frame']}–{cycle['last_frame']}, "
-              f"{cycle['num_steps']} steps)")
+              f"{cycle['num_steps']} steps, "
+              f"clip end {cycle['clip_end_frame']})")
 
         # Build output filename
         out_video_name = csv_stem + ".mp4"
         out_video_path = output_video_dir / out_video_name
 
-        # Extract the clip
+        # Extract the clip — use clip_end_frame (extends into next cycle's
+        # sync header) so PostProcPh1 can detect two consecutive sync headers
         video_path = source_dir / filename
         if not video_path.exists():
             print(f"  WARNING: video file not found: {video_path}; skipping")
@@ -245,7 +276,7 @@ def main() -> int:
 
         ok = extract_cycle_clip(
             video_path, out_video_path,
-            cycle["first_frame"], cycle["last_frame"],
+            cycle["first_frame"], cycle["clip_end_frame"],
             scale, args.codec,
         )
         if not ok:

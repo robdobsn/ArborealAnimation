@@ -4,7 +4,7 @@
 # Project settings
 project:
   # Default project name to use when not specified on command line
-  default_name: tree
+  default_name: example
   
   # Default intensity filter for video selection
   # Options: "all" (use all videos), "100" (100% only), "50" (50% only)

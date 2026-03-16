@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { Card, Form, Button, InputGroup, ButtonGroup, ToggleButton } from 'react-bootstrap';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { Card, Form, Button as RBButton, InputGroup, ButtonGroup, ToggleButton } from 'react-bootstrap';
+
+// Simplified Button type to avoid TS2590 ("union type too complex") with react-bootstrap polymorphic types
+const Button = RBButton as React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: string; size?: string; className?: string;
+}>;
 import type { FindSettings, Pattern } from '../types';
 import { STRIPS } from '../types';
 import ColorPicker from './ColorPicker';
@@ -157,7 +162,7 @@ export default function FindMode({ settings, activeStrip, savedCount, onChange, 
             className="mt-2"
             onClick={onSaveCount}
           >
-            Save {settings.led_count} LEDs for {STRIPS[activeStrip]?.label ?? `Strip ${activeStrip + 1}`}
+            {`Save ${settings.led_count} LEDs for ${STRIPS[activeStrip]?.label ?? `Strip ${activeStrip + 1}`}`}
           </Button>
         </Form.Group>
 

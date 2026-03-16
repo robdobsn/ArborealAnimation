@@ -1,4 +1,10 @@
-import { Card, Form, Row, Col, InputGroup, Button } from 'react-bootstrap';
+import React from 'react';
+import { Card, Form, Row, Col, InputGroup, Button as RBButton } from 'react-bootstrap';
+
+// Simplified Button type to avoid TS2590 (\"union type too complex\") with react-bootstrap polymorphic types
+const Button = RBButton as React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: string; size?: string; className?: string;
+}>;
 import type { SimpleLocateSettings } from '../types';
 import { STRIPS } from '../types';
 

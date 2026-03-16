@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Container, Navbar, Form, InputGroup, Button, Badge, Dropdown, Spinner, ButtonGroup } from 'react-bootstrap';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Container, Navbar, Form, InputGroup, Button as RBButton, Badge, Dropdown, Spinner, ButtonGroup } from 'react-bootstrap';
+
+// Simplified Button type to avoid TS2590 ("union type too complex") with react-bootstrap polymorphic types
+const Button = RBButton as React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: string; size?: string; className?: string;
+}>;
 import StripSelector from './components/StripSelector';
 import ModeSelector from './components/ModeSelector';
 import FindMode from './components/FindMode';

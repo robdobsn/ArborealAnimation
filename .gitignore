@@ -22,12 +22,12 @@ package-lock.json
 *.swp
 *.code-workspace
 
-# Large data files (projects)
-projects/*/intermediate/*.pkl
-
 # Exclude all project folders except example
 projects/*
 !projects/example/
+
+# Large data files (projects)
+projects/*/intermediate/*
 
 # OS
 .DS_Store

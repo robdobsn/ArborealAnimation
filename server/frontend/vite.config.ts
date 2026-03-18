@@ -8,6 +8,14 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, '..', 'static'),
     emptyOutDir: true,
+    chunkSizeWarningLimit: 1200, // three.js alone is ~1MB; warning is expected
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          three: ['three', '@react-three/fiber', '@react-three/drei'],
+        },
+      },
+    },
   },
   server: {
     proxy: {

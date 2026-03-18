@@ -113,7 +113,11 @@ class AnimateMode(PatternMode):
         from ..animations import AnimationRegistry  # noqa: PLC0415
 
         anim = state.animate
-        current_key = (anim.animation_name, anim.led_positions_path, tuple(anim.strip_counts))
+        anim_params = anim.animation_params.get(anim.animation_name, {})
+        current_key = (
+            anim.animation_name, anim.led_positions_path, tuple(anim.strip_counts),
+            tuple(sorted(anim_params.items())),
+        )
 
         # Re-load LED positions if the path changed.
         if anim.led_positions_path != self._cached_path:
@@ -124,13 +128,14 @@ class AnimateMode(PatternMode):
         if self._led_positions is None:
             return None  # nothing to show without positions
 
-        # Re-initialise animation when any setting changes.
+        # Re-initialise animation when any setting changes (name, positions, or params).
         if current_key != self._last_key:
             try:
                 self._animation = AnimationRegistry.create(
-                    anim.animation_name, self._led_positions
+                    anim.animation_name, self._led_positions, **anim_params
                 )
-                log.info("Initialised animation '%s' for %d LEDs", anim.animation_name, len(self._led_positions))
+                log.info("Initialised animation '%s' for %d LEDs (params=%s)",
+                         anim.animation_name, len(self._led_positions), anim_params)
             except Exception as exc:
                 log.warning("Failed to create animation '%s': %s", anim.animation_name, exc)
                 self._last_key = current_key
@@ -166,6 +171,10 @@ class AnimateMode(PatternMode):
             rgb = np.vstack([rgb, np.zeros((total_leds - n, 3), dtype=rgb.dtype)])
         elif n > total_leds:
             rgb = rgb[:total_leds]
+
+        # Apply global max intensity cap
+        if anim.max_intensity < 1.0:
+            rgb = rgb * anim.max_intensity
 
         self._last_rgb = rgb
         return _rgb_to_universes(rgb, anim.strip_counts)

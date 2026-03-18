@@ -57,6 +57,8 @@ class AnimateRequest(BaseModel):
     strip_counts: list[int] | None = None
     led_positions_path: str | None = None
     speed_factor: float | None = Field(default=None, ge=0.1, le=10.0)
+    max_intensity: float | None = Field(default=None, ge=0.0, le=1.0)
+    animation_params: dict[str, dict[str, object]] | None = None
 
 
 class StripLedCountRequest(BaseModel):
@@ -233,6 +235,26 @@ async def get_animations() -> list[str]:
     return sorted(AnimationRegistry.names())
 
 
+@router.get("/animation-param-defs/{name}")
+async def get_animation_param_defs(name: str) -> list[dict]:
+    """Return the parameter definitions for a given animation."""
+    from ..animations import AnimationRegistry  # noqa: PLC0415
+    defs = AnimationRegistry.get_param_defs(name)
+    return [
+        {
+            "name": d.name,
+            "label": d.label,
+            "param_type": d.param_type,
+            "default": d.default,
+            "min_val": d.min_val,
+            "max_val": d.max_val,
+            "step": d.step,
+            "description": d.description,
+        }
+        for d in defs
+    ]
+
+
 @router.put("/animate")
 async def put_animate(body: AnimateRequest) -> dict:
     """Update animation settings.  Automatically switches to ANIMATE mode and starts sending."""
@@ -246,6 +268,14 @@ async def put_animate(body: AnimateRequest) -> dict:
         state.animate.led_positions_path = body.led_positions_path
     if body.speed_factor is not None:
         state.animate.speed_factor = body.speed_factor
+    if body.max_intensity is not None:
+        state.animate.max_intensity = body.max_intensity
+    if body.animation_params is not None:
+        # Merge per-animation param dicts (don't replace the whole map)
+        for anim_name, params in body.animation_params.items():
+            existing = state.animate.animation_params.get(anim_name, {})
+            existing.update(params)
+            state.animate.animation_params[anim_name] = existing
     state.mode = Mode.ANIMATE
     state.sending = True
     state_changed.set()

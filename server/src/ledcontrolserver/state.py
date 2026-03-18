@@ -120,6 +120,10 @@ class AnimateSettings(BaseModel):
     led_positions_path: str = _DEFAULT_LED_POSITIONS_PATH
     # Time-scale factor: 1.0 = normal speed, 2.0 = double speed, 0.5 = half speed.
     speed_factor: float = Field(default=1.0, ge=0.1, le=10.0)
+    # Global intensity cap applied after the animation generates its frame.
+    max_intensity: float = Field(default=1.0, ge=0.0, le=1.0)
+    # Per-animation parameter overrides: {animation_name: {param: value, ...}}
+    animation_params: dict[str, dict[str, object]] = Field(default_factory=dict)
 
 
 class AppState(BaseModel):

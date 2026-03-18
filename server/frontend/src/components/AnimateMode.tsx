@@ -227,46 +227,6 @@ export default function AnimateMode({ settings, onChange }: Props) {
             <span>5× (fast)</span>
           </div>
         </Form.Group>
-
-        {/* LED positions file */}
-        <Form.Group className="mb-3">
-          <Form.Label className="fw-semibold">LED Positions CSV Path</Form.Label>
-          <Form.Control
-            type="text"
-            placeholder="/path/to/led_positions.csv"
-            value={settings.led_positions_path}
-            onChange={(e) => onChange({ led_positions_path: e.target.value })}
-          />
-          <Form.Text className="text-muted">
-            Absolute path to a CSV with x_mm, y_mm, z_mm columns.
-          </Form.Text>
-        </Form.Group>
-
-        {/* Per-strip LED counts */}
-        <Form.Group className="mb-3">
-          <Form.Label className="fw-semibold">Strip LED Counts</Form.Label>
-          <div className="d-flex gap-2">
-            {settings.strip_counts.map((count, i) => (
-              <Form.Control
-                key={i}
-                type="number"
-                min={0}
-                max={1000}
-                value={count}
-                onChange={(e) => {
-                  const counts = [...settings.strip_counts] as [number, number, number, number];
-                  counts[i] = Math.max(0, Math.min(1000, Number(e.target.value)));
-                  onChange({ strip_counts: counts });
-                }}
-                className="text-center"
-                style={{ maxWidth: 90 }}
-              />
-            ))}
-          </div>
-          <Form.Text className="text-muted">
-            Number of LEDs on each Art-Net strip (4 strips).
-          </Form.Text>
-        </Form.Group>
       </Card.Body>
     </Card>
   );

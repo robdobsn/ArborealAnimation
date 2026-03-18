@@ -105,8 +105,13 @@ class ArtNetSenderLoop:
                     for mode in self._modes.values():
                         mode.reset()
 
-                if self.state.sending and self.artnet.target_ip:
-                    await self._send_frame()
+                if self.state.sending:
+                    if self.artnet.target_ip:
+                        await self._send_frame()
+                    elif broadcaster.has_clients:
+                        # No Teensy connected but simulation viewers are watching —
+                        # generate frames for the 3D view without sending Art-Net.
+                        await self._send_simulation_only_frame()
 
             except asyncio.CancelledError:
                 raise
@@ -152,7 +157,23 @@ class ArtNetSenderLoop:
         elapsed_ms = (time.monotonic() - t0) * 1000
         self._diag_total_ms += elapsed_ms
         self._frame_count += 1
-        if self._frame_count % 100 == 0:
-            avg = self._diag_total_ms / 100
-            log.info("Frame timing: last=%.1fms  avg(100)=%.1fms", elapsed_ms, avg)
-            self._diag_total_ms = 0.0
+
+    async def _send_simulation_only_frame(self) -> None:
+        """Generate a frame for WebSocket simulation clients without sending Art-Net."""
+        current_mode = self.state.mode
+        mode_obj = self._modes.get(current_mode)
+
+        # Detect mode transitions
+        if current_mode != self._last_mode:
+            if mode_obj is not None:
+                mode_obj.reset()
+            self._last_mode = current_mode
+            anim_name = self.state.animate.animation_name if current_mode == Mode.ANIMATE else ""
+            await broadcaster.broadcast_mode(current_mode.value, anim_name)
+
+        if mode_obj is not None:
+            # Generate the frame (updates internal state) but skip Art-Net send
+            await mode_obj.generate_frame(self.state)
+            rgb = mode_obj.get_led_colors(self.state)
+            if rgb is not None:
+                await broadcaster.broadcast_frame(rgb)

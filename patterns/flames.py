@@ -61,10 +61,8 @@ class FlamesAnimation(Animation):
     # ------------------------------------------------------------------
 
     def configure(self, **kwargs: Any) -> None:
-        self.video_path: str = str(kwargs.get(
-            "video_path",
-            r"C:\Users\rob\Downloads\stock-footage-fire-burning-flames-inferno-effect.webm",
-        ))
+        _default_video = str(Path(__file__).parent / "10207464-hd_1080_1920_25fps.mp4")
+        self.video_path: str = str(kwargs.get("video_path", _default_video))
         self.rotation_speed: float = float(kwargs.get("rotation_speed", 0.05))
         self.n_layers: int = max(1, int(kwargs.get("n_layers", 3)))
         self.brightness: float = max(0.01, float(kwargs.get("brightness", 1.0)))

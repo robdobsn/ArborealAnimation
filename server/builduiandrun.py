@@ -12,9 +12,10 @@ def main():
 
     # Run server
     subprocess.run(
-        [sys.executable, "-m", "uvicorn", "ledcontrolserver.main:app", "--host", "0.0.0.0", "--port", "8000"],
+        ["uv", "run", "python", "-m", "uvicorn", "ledcontrolserver.main:app", "--host", "0.0.0.0", "--port", "8000"],
         cwd=base_dir,
         check=True,
+        shell=True,
     )
 
 if __name__ == "__main__":

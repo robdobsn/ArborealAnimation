@@ -32,3 +32,7 @@ projects/*/intermediate/*
 # OS
 .DS_Store
 Thumbs.db
+
+# Original full-length recordings and pilot clips (too large for git)
+projects/example/videos-found/
+projects/example/videos/GX*.MP4

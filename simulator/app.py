@@ -29,7 +29,13 @@ from common.config_loader import load_config as load_global_config, add_common_a
 from common.video_select import choose_videos  # noqa: E402
 from common.camera import CameraPose, load_camera_pose  # noqa: E402
 from patterns import AnimationRegistry  # noqa: E402
+from patterns.led_map import LedMap, load_led_map, to_dense  # noqa: E402
 from simulator.artnet import ArtNetSender  # noqa: E402
+
+# Decoded-LED file written by the parallel pipeline's Phase 3, next to the Phase 1 CSV
+PH3_SUFFIX = "_ph3_led_positions_2d_voted.csv"
+# Fewest matched LEDs needed to fit a video's view from its decoded positions
+MIN_FIT_LEDS = 20
 
 # Default parameter values
 DEFAULT_RATE_HZ = 1.0
@@ -107,6 +113,13 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=fov_default,
         help=f"Horizontal field of view assumed for the camera (default: {fov_default})",
+    )
+    parser.add_argument(
+        "--decode-scale",
+        type=float,
+        default=0.5,
+        help="Frame scale the locate pipeline's Phase 2 ran at (its --processing-scale, "
+             "default: 0.5). Used to place decoded LED positions on the full-size frame.",
     )
     parser.add_argument(
         "--display-height",
@@ -236,24 +249,20 @@ def extract_frame(video_path: Path, frame_index: int) -> np.ndarray:
     return frame
 
 
-def load_led_positions(path: Path) -> np.ndarray:
+def load_led_positions(path: Path) -> LedMap:
     """Load 3D LED positions from CSV file.
-    
+
     Returns:
-        numpy array of shape (N, 3) where each row is [x_mm, y_mm, z_mm]
-        - x_mm: horizontal X coordinate (mm)
-        - y_mm: horizontal Y coordinate (mm)
-        - z_mm: vertical height (mm, Z-up coordinate system)
+        LedMap with ``positions`` of shape (N, 3), each row [x_mm, y_mm, z_mm]
+        (Z-up, mm), and ``indices`` giving the LED index of each row.  The
+        file only has rows for located LEDs, so row N is not LED N.
     """
     try:
-        df = pd.read_csv(path)
+        return load_led_map(path)
     except OSError as exc:
         raise SystemExit(f"Failed to read LED positions from {path}: {exc}")
-    required = {"x_mm", "y_mm", "z_mm"}
-    if not required.issubset(df.columns):
-        missing = ", ".join(sorted(required - set(df.columns)))
-        raise SystemExit(f"LED positions file missing columns: {missing}")
-    return df[["x_mm", "y_mm", "z_mm"]].to_numpy(dtype=float)
+    except ValueError as exc:
+        raise SystemExit(f"{path}: {exc}")
 
 
 def project_leds(positions: np.ndarray, pose: CameraPose) -> np.ndarray:
@@ -294,6 +303,104 @@ def project_leds(positions: np.ndarray, pose: CameraPose) -> np.ndarray:
         projected[idx] = (pixel_x, pixel_y)
     
     return projected
+
+
+def fit_view_from_decoded(
+    led_map: LedMap,
+    ph3_csv: Path,
+    camera_angle_deg: float,
+    decode_scale: float,
+) -> tuple[np.ndarray, int, float] | None:
+    """Fit this video's view of the map from the LEDs that were decoded in it.
+
+    The locate pipeline records where each decoded LED appeared in the video
+    (Phase 3 CSV).  Matching those against the map gives the mapping from map
+    coordinates to this video's pixels directly, without relying on the
+    hand-measured camera distance, height and field of view.  Two models are
+    tried and the better one used: a perspective camera (any pose and zoom),
+    which suits maps from the joint solve, and the older orthographic one, in
+    which pixel position is linear in the LED's height and its horizontal
+    offset across the camera's view.
+
+    Returns ``(pixels, leds_used, median_error_px)`` with ``pixels`` of shape
+    (N, 2) for every map row, or ``None`` if there is not enough data.
+    """
+    if not ph3_csv.is_file():
+        return None
+    try:
+        decoded = pd.read_csv(ph3_csv)
+    except (OSError, ValueError):
+        return None
+    if not {"led_index", "pixel_x", "pixel_y"}.issubset(decoded.columns) or decode_scale <= 0:
+        return None
+
+    angle = np.deg2rad(camera_angle_deg)
+    across = led_map.positions[:, 0] * np.cos(angle) + led_map.positions[:, 1] * np.sin(angle)
+    design = np.column_stack([across, led_map.positions[:, 2], np.ones(len(led_map))])
+
+    row_of = {int(index): row for row, index in enumerate(led_map.indices)}
+    rows, targets = [], []
+    for led_index, px, py in zip(decoded["led_index"], decoded["pixel_x"], decoded["pixel_y"]):
+        row = row_of.get(int(led_index))
+        if row is not None and np.isfinite(px) and np.isfinite(py):
+            rows.append(row)
+            targets.append((px / decode_scale, py / decode_scale))
+    if len(rows) < MIN_FIT_LEDS:
+        return None
+
+    fit_design = design[rows]
+    fit_targets = np.asarray(targets, dtype=float)
+    keep = np.ones(len(rows), dtype=bool)
+    for _ in range(3):  # refit without the worst matches (wrongly placed LEDs)
+        coeffs, *_ = np.linalg.lstsq(fit_design[keep], fit_targets[keep], rcond=None)
+        errors = np.linalg.norm(fit_design @ coeffs - fit_targets, axis=1)
+        keep = errors <= np.percentile(errors, 85)
+    pixels, error = design @ coeffs, float(np.median(errors))
+
+    perspective = _fit_perspective_view(led_map.positions, rows, fit_targets)
+    if perspective is not None and perspective[1] < error:
+        pixels, error = perspective
+    return pixels, len(rows), error
+
+
+def _fit_perspective_view(
+    positions: np.ndarray, rows: list[int], targets: np.ndarray
+) -> tuple[np.ndarray, float] | None:
+    """Fit a general perspective camera (3×4 matrix) to matched LEDs.
+
+    Returns ``(pixels for every position, median_error_px)`` or ``None`` if the
+    fit is unusable.
+    """
+    centre = positions[rows].mean(axis=0)
+    spread = float(positions[rows].std()) or 1.0
+    t_centre = targets.mean(axis=0)
+    t_spread = float(targets.std()) or 1.0
+    world = np.column_stack([(positions - centre) / spread, np.ones(len(positions))])
+    w_fit = world[rows]
+    t_fit = (targets - t_centre) / t_spread
+
+    keep = np.ones(len(rows), dtype=bool)
+    matrix = None
+    for _ in range(3):
+        w, t = w_fit[keep], t_fit[keep]
+        zeros = np.zeros_like(w)
+        system = np.vstack([
+            np.hstack([w, zeros, -t[:, :1] * w]),
+            np.hstack([zeros, w, -t[:, 1:] * w]),
+        ])
+        matrix = np.linalg.svd(system)[2][-1].reshape(3, 4)
+        proj = w_fit @ matrix.T
+        if np.any(np.abs(proj[:, 2]) < 1e-9):
+            return None
+        errors = np.linalg.norm(proj[:, :2] / proj[:, 2:3] - t_fit, axis=1) * t_spread
+        keep = errors <= np.percentile(errors, 85)
+
+    proj = world @ matrix.T
+    depth = proj[:, 2]
+    if np.any(np.sign(depth[rows]) != np.sign(depth[rows][0])):
+        return None  # some matched LEDs landed behind the camera
+    safe = np.where(np.abs(depth) < 1e-9, 1e-9, depth)
+    return proj[:, :2] / safe[:, None] * t_spread + t_centre, float(np.median(errors))
 
 
 def render_leds(
@@ -422,7 +529,8 @@ def main() -> int:
     frame_index = find_dark_frame(intermediate_csv)
     frame = extract_frame(video_path, frame_index)
 
-    led_positions = load_led_positions(led_output_path)
+    led_map = load_led_positions(led_output_path)
+    led_positions = led_map.positions
     if led_positions.size == 0:
         print("LED position file contains no points")
         return 1
@@ -438,7 +546,22 @@ def main() -> int:
         print(f"Failed to load camera pose: {exc}")
         return 1
 
-    pixels = project_leds(led_positions, pose)
+    # Prefer the view fitted from where this video's LEDs were actually decoded;
+    # fall back to the camera measurements in config.json.
+    fitted = fit_view_from_decoded(
+        led_map,
+        intermediate_csv.with_name(intermediate_csv.stem + PH3_SUFFIX),
+        float(session.get("camera_angle_deg", 0.0)),
+        args.decode_scale,
+    )
+    if fitted is not None:
+        pixels, fit_count, fit_error = fitted
+        print(f"Overlay fitted from {fit_count} LEDs decoded in this video "
+              f"(median error {fit_error:.0f} px)")
+    else:
+        pixels = project_leds(led_positions, pose)
+        print("No decoded LED positions found for this video; overlay uses the camera "
+              "distance, height and field of view from the config (approximate)")
 
     # Compute source→display scale so LED dot size stays consistent at display resolution.
     # Target ~3px radius at display height; scale up the source-frame radius accordingly.
@@ -476,11 +599,11 @@ def main() -> int:
                 except Exception:
                     pass
             if not artnet_strip_counts:
-                n = len(led_positions)
+                n = int(led_map.indices.max()) + 1
                 per = n // 4
                 rem = n % 4
                 artnet_strip_counts = [per + (1 if i < rem else 0) for i in range(4)]
-                print(f"Inferred strip counts from LED count ({n}): {artnet_strip_counts}")
+                print(f"Inferred strip counts from highest LED index ({n - 1}): {artnet_strip_counts}")
         else:
             try:
                 artnet_strip_counts = [int(x.strip()) for x in raw_counts.split(",")]
@@ -595,6 +718,8 @@ def main() -> int:
         # --- Send Art-Net frame ---
         if artnet is not None:
             rgb_out = colors if colors is not None else np.stack([intensities, intensities, intensities], axis=1)
+            # One row per located LED -> one row per physical LED index.
+            rgb_out = to_dense(rgb_out, led_map.indices, sum(artnet_strip_counts))
             try:
                 artnet.send_frame(artnet_strip_counts, rgb_out)
             except OSError as _artnet_err:

@@ -32,7 +32,7 @@ The parallel locate method identifies every LED on an installation (typically a 
                     └───────────┬───────────┘
                                 ▼
                     ┌───────────────────────┐
-                    │  Phase 2: PostProcPh2 │  Anchor extraction + binary decoding
+                    │  Phase 2: PostProcPh2 │  Per-pixel decoding of LED indices  
                     │  (per video)          │  → decoded LED IDs + pixel positions
                     └───────────┬───────────┘
                                 ▼
@@ -200,11 +200,30 @@ When no project name is given on the command line, all scripts use this default.
 
 ---
 
-## 4. Phase 2 — Anchor Extraction & Binary Decoding (To Be Implemented)
+## 4. Phase 2 — Per-Pixel Decoding
 
 **Script:** `uv run python -m methods.parallel.PostProcPh2 [project_name]`
 
-Phase 2 re-reads the video using the cycle/step map from Phase 1 and performs per-LED spatial analysis. This is the core identification step.
+Phase 2 re-reads the video using the cycle/step map from Phase 1 and works out which LED is where, once per cycle. This is the core identification step.
+
+### Default method: decode every pixel (`--method pixel`)
+
+Code: `methods/parallel/PixelDecode.py`.
+
+1. **Average each step.** For each of the cycle's steps, average the full-resolution greyscale frames from the middle 60% of the step. This gives one image per step.
+2. **Find pixels that flash.** A pixel is considered if its ALL-ON level exceeds its ALL-OFF level by at least 12 grey levels.
+3. **Read the paired bits by comparison.** The low 7 bits are sent twice, direct and inverted. For each, the bit is 1 if the direct step is brighter than the inverted step. No fixed brightness level is used.
+4. **Measure the pixel's own ON and OFF levels** from those pairs: the lowest "on" reading and the highest "off" reading. The gap between them must be at least 25% of the ALL-ON level; a pixel lit by two LEDs has no gap in the pairs where their codes differ, and is discarded.
+5. **Read the remaining steps** (high bits, parity, end marker) against the middle of that gap. Parity must match and the index must be below the LED count.
+6. **Group pixels by LED index.** Connected pixels that decoded to the same index form a patch; the patch with the most light is the LED (others are reflections) and its brightness-weighted centre is the position. Patches under 8 pixels are dropped.
+
+Why comparison and not a fixed level: the centre of an LED is normally saturated, so its recorded ON level is lower than the true one, and while it is "off" it is still lit by its neighbours. Measured against a fixed fraction of ALL-ON, those pixels look half-on and were being discarded.
+
+Pixel coordinates are written at `--processing-scale` (default 0.5) so later phases are unchanged; decoding itself runs at `--decode-scale` (default 1.0, full resolution).
+
+### Older method: blobs, then decode (`--method anchor`)
+
+This finds bright blobs in the ALL-ON frames and reads each blob's flashes. It identifies roughly a third as many LEDs on a densely wrapped tree. Sections 4a–4d describe it.
 
 ### 4a. Anchor Extraction from Sync Frames
 
@@ -253,10 +272,10 @@ With typically 5–8 complete cycles per video, Phase 3 aggregates the per-cycle
 
 ### Process
 
-1. **Spatial clustering** — pool all anchor positions from all cycles and cluster them by proximity (default 8px radius). Each cluster represents one physical LED seen consistently across cycles.
-2. **Majority vote on LED index** — for each cluster, collect the decoded LED indices from all cycles. The majority wins.
+1. **Group by LED index, then by place** — all decodings of one LED index within 8 px of each other (across cycles) are one group. Grouping by index first matters: grouping by position first chains closely spaced LEDs together and keeps only one of them.
+2. **One index in two places** (a reflection or a mis-read) gives two groups; the better one is kept. **Two indices at one place** (within 2 px) cannot both be right; the better one is kept.
 3. **Compute quality metrics:**
-   - **Agreement ratio** — fraction of observations giving the majority index.
+   - **Agreement ratio** — fraction of the video's cycles in which the LED was seen at this place. Below 20% the group is rejected; 60% or more is `accepted`, between is `marginal`.
    - **Mean confidence** — average per-cycle decoding confidence.
    - **Centroid precision** — standard deviation of centroid positions across cycles (typically sub-pixel).
    - **Parity rate** — fraction of agreeing observations where parity passed.
@@ -335,7 +354,7 @@ uv run python -m methods.parallel.PostProcPh1 tree --no-display
 # Inspect Phase 1 results (optional)
 uv run python -m methods.parallel.InspectPh1 tree
 
-# Phase 2: anchor extraction + binary decoding (all videos)
+# Phase 2: per-pixel decoding (all videos)
 uv run python -m methods.parallel.PostProcPh2 tree
 
 # Phase 3: cross-cycle voting (all videos)
@@ -402,7 +421,8 @@ The goal is a fully automatic pipeline from videos to 3D point cloud with no hum
 |------|---------|
 | `methods/parallel/PostProcPh1.py` | Phase 1: brightness timeline + sync detection |
 | `methods/parallel/InspectPh1.py` | Phase 1 diagnostic plots |
-| `methods/parallel/PostProcPh2.py` | Phase 2: anchor extraction + binary decoding |
+| `methods/parallel/PostProcPh2.py` | Phase 2: LED identification per cycle |
+| `methods/parallel/PixelDecode.py` | Phase 2's per-pixel decoder |
 | `methods/parallel/InspectPh2.py` | Phase 2 diagnostic plots |
 | `methods/parallel/PostProcPh3.py` | Phase 3: cross-cycle voting |
 | `methods/parallel/InspectPh3.py` | Phase 3 diagnostic plots |

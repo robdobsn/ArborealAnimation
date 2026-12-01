@@ -10,9 +10,13 @@ pattern logic.
 
 Key design decisions
 --------------------
-* **Inter-packet delay** – the Teensy 4.1 Ethernet stack has a small UDP
-  receive buffer and silently drops packets that arrive in a burst.
-  A 3 ms ``asyncio.sleep`` is inserted between every ``send_dmx`` call.
+* **No inter-packet delay** – packets for a frame are sent back to back
+  and followed by ArtSync (see ``modes/base.py``); the Teensy 4.1 firmware
+  has a 48-packet UDP receive queue.
+
+* **Step timing** – modes with timed steps (the locate sequences) tell the
+  loop when their next step is due, so it wakes then rather than on its next
+  regular tick.
 
 * **Change-only (diff) sending** – handled by
   :class:`~ledcontrolserver.modes.base.PatternMode`.
@@ -120,9 +124,24 @@ class ArtNetSenderLoop:
 
             state_changed.clear()
             try:
-                await asyncio.wait_for(state_changed.wait(), timeout=FRAME_INTERVAL)
+                await asyncio.wait_for(state_changed.wait(), timeout=self._next_wait())
             except asyncio.TimeoutError:
                 pass
+
+    def _next_wait(self) -> float:
+        """Seconds to sleep before the next frame.
+
+        Normally one frame interval, but shorter when the active mode has a
+        timed step due sooner — otherwise a locate step could only change on
+        a loop tick and a 150 ms hold would alternate between 100 and 200 ms.
+        """
+        if not self.state.sending:
+            return FRAME_INTERVAL
+        mode_obj = self._modes.get(self.state.mode)
+        until_step = mode_obj.seconds_until_next_step() if mode_obj is not None else None
+        if until_step is None:
+            return FRAME_INTERVAL
+        return min(FRAME_INTERVAL, max(until_step, 0.001))
 
     # ------------------------------------------------------------------
     # Frame dispatch
@@ -173,7 +192,7 @@ class ArtNetSenderLoop:
 
         if mode_obj is not None:
             # Generate the frame (updates internal state) but skip Art-Net send
-            await mode_obj.generate_frame(self.state)
+            await mode_obj.preview_frame(self.state)
             rgb = mode_obj.get_led_colors(self.state)
             if rgb is not None:
                 await broadcaster.broadcast_frame(rgb)

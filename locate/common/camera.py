@@ -61,10 +61,14 @@ def load_camera_pose(
     highest_led_height_mm = float(video.get("highest_led_height_mm", 3000.0))
     led_span_mm = float(video.get("led_span_mm", 5000.0))
 
+    # Map convention (set by the parallel pipeline's Phase 4): a camera with
+    # camera_angle_deg = θ measures the horizontal direction (cos θ, sin θ)
+    # across its image, left to right.  It therefore looks along
+    # (-sin θ, cos θ) and stands at the opposite bearing, θ - 90°.
     angle_rad = np.deg2rad(camera_angle_deg)
     camera_pos = np.array([
-        camera_distance_mm * np.cos(angle_rad),
         camera_distance_mm * np.sin(angle_rad),
+        -camera_distance_mm * np.cos(angle_rad),
         camera_height_mm,
     ], dtype=float)
 

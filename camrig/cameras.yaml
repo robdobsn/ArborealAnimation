@@ -1,0 +1,23 @@
+# Camera rig definition for LED map validation.
+# See devdocs/mapping-validation/plan.md (Phase 1) for placement.
+#
+# identifier: the last 4 characters of the camera's BLE name / serial number
+#             ("GoPro 1234" -> "1234"). Run `uv run python gopro_rig.py scan`
+#             to find it.
+# preset:     custom preset name created on the camera's touchscreen that holds
+#             the Protune settings the API cannot set (shutter, ISO, WB,
+#             sharpness). See README.md.
+
+cameras:
+  a:
+    model: HERO13 Black
+    identifier: "4317"
+    angle_deg: 0
+    preset: TREE
+    transport: cohn         # home WiFi (Camera on Home Network)
+  b:
+    model: HERO11 Black
+    identifier: "8723"
+    angle_deg: 90
+    preset: Custom          # HERO11 has a fixed list of preset names; this is the TREE setup
+    transport: ble          # BLE control; media via USB / SD card

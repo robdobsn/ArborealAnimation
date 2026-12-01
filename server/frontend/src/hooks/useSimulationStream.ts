@@ -32,6 +32,10 @@ export function useSimulationStream(): SimulationData {
   // Mutable ref for the colour buffer so we can update it without re-rendering
   // the entire component tree — only colorVersion changes trigger renders
   const colorsRef = useRef<Float32Array | null>(null);
+  // LED index of each position row. The map is sparse (only located LEDs have
+  // a row) while frames carry one colour per LED index, so row i takes its
+  // colour from frame entry ledIndices[i].
+  const ledIndicesRef = useRef<Int32Array | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectDelayRef = useRef(1000);
@@ -71,6 +75,12 @@ export function useSimulationStream(): SimulationData {
               pos[i * 3 + 2] = -y;      // CSV Y → Three.js -Z (into screen)
             }
             setPositions(pos);
+            const rawIndices = msg.led_indices as number[] | undefined;
+            const ledIndices = new Int32Array(n);
+            for (let i = 0; i < n; i++) {
+              ledIndices[i] = rawIndices?.[i] ?? i;
+            }
+            ledIndicesRef.current = ledIndices;
             // Initialise colour buffer to black
             colorsRef.current = new Float32Array(n * 3);
             setColorVersion((v) => v + 1);
@@ -87,15 +97,22 @@ export function useSimulationStream(): SimulationData {
         if (buf.length < 5 || buf[0] !== 0x01) return;
         // Skip header (1 byte type + 4 bytes frame number)
         const rgbData = buf.subarray(5);
-        const n = rgbData.length / 3;
+        const ledIndices = ledIndicesRef.current;
+        if (!ledIndices) return;
+        const n = ledIndices.length;
         let colors = colorsRef.current;
         if (!colors || colors.length !== n * 3) {
           colors = new Float32Array(n * 3);
           colorsRef.current = colors;
         }
-        // Convert uint8 → float [0, 1]
-        for (let i = 0; i < n * 3; i++) {
-          colors[i] = rgbData[i] / 255;
+        // Frame is indexed by LED index: look up each row's LED, convert
+        // uint8 → float [0, 1]. LEDs beyond the frame are shown black.
+        for (let i = 0; i < n; i++) {
+          const src = ledIndices[i] * 3;
+          const inFrame = src + 2 < rgbData.length;
+          colors[i * 3] = inFrame ? rgbData[src] / 255 : 0;
+          colors[i * 3 + 1] = inFrame ? rgbData[src + 1] / 255 : 0;
+          colors[i * 3 + 2] = inFrame ? rgbData[src + 2] / 255 : 0;
         }
         setColorVersion((v) => v + 1);
       }

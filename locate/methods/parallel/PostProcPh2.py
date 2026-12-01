@@ -1,7 +1,11 @@
 """PostProcPh2 for parallel binary-encoded LED identification.
 
-Phase 2 re-reads the video using the cycle/step map from Phase 1 and performs
-per-LED spatial analysis:
+Phase 2 re-reads the video using the cycle/step map from Phase 1 and finds
+which LED is where, once per cycle.
+
+The default method (``--method pixel``, see PixelDecode.py) decodes the flash
+code at every pixel of the full-resolution frame and groups pixels that
+decode to the same LED.  The older method (``--method anchor``) is:
 
 1. Extract anchor positions from the ALL-ON sync frames (steps 0, 2, 4).
 2. Build a background reference from the ALL-OFF frames (steps 1, 3, 5).
@@ -37,12 +41,14 @@ import pandas as pd
 from common.config_loader import load_config, add_common_arguments, filter_selected_by_intensity, get_csv_stem
 from common.display_utils import DisplayConfig, scale_frame_for_display, draw_text_overlay
 from methods.parallel.PostProcPh4 import load_strip_led_counts
+from methods.parallel import PixelDecode
 
 
 # ---------------------------------------------------------------------------
 # Defaults
 # ---------------------------------------------------------------------------
-PROCESSING_SCALE = 0.5             # Higher than Ph1 for better anchor detection
+PROCESSING_SCALE = 0.5             # Scale of the pixel coordinates written out (and of anchor detection)
+DECODE_SCALE = 1.0                 # Scale at which the per-pixel method reads the video
 ANCHOR_BRIGHT_THRESHOLD = 50       # Grayscale threshold for anchor blob detection
 MIN_BLOB_AREA = 4                  # Minimum blob area in pixels (at processing scale)
 MAX_BLOB_AREA = 2000               # Maximum blob area in pixels
@@ -68,6 +74,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--processing-scale", type=float, default=PROCESSING_SCALE,
         help=f"Scale factor for frame processing (default: {PROCESSING_SCALE})",
+    )
+    parser.add_argument(
+        "--method", choices=("pixel", "anchor"), default="pixel",
+        help="pixel: decode every pixel and group by LED (default); anchor: find blobs, then decode each blob",
+    )
+    parser.add_argument(
+        "--decode-scale", type=float, default=DECODE_SCALE,
+        help=f"Scale at which the pixel method reads the video (default: {DECODE_SCALE})",
     )
     parser.add_argument(
         "--display", dest="display", action="store_true",
@@ -629,6 +643,51 @@ def build_mask(frame_shape: tuple[int, int], polygon: list, scale: float = 1.0) 
 # Main
 # ---------------------------------------------------------------------------
 
+def decode_cycle_pixels(
+    cap: cv2.VideoCapture,
+    cycle: dict,
+    bit_structure: dict,
+    total_leds: Optional[int],
+    decode_scale: float,
+    processing_scale: float,
+    mask: Optional[np.ndarray],
+) -> tuple[list[dict], dict]:
+    """Per-pixel decode of one cycle.  Returns rows in the Phase 2 CSV layout
+    (pixel coordinates at *processing_scale*) and the decoder's pixel counts."""
+    ranges = [get_clean_frame_range(cycle, step) for step in range(bit_structure["total_steps"])]
+    stack = PixelDecode.accumulate_step_stack(cap, ranges, decode_scale)
+    if stack is None:
+        return [], {}
+    if mask is not None and mask.shape != stack.shape[1:]:
+        mask = cv2.resize(mask, (stack.shape[2], stack.shape[1]), interpolation=cv2.INTER_NEAREST)
+    leds, counts = PixelDecode.decode_step_stack(stack, bit_structure, total_leds, mask)
+    to_output = processing_scale / decode_scale
+    rows = []
+    for i, led in enumerate(leds):
+        parity = bin(led["led_index"]).count("1") % 2
+        rows.append({
+            "anchor_id": i,
+            "cycle_index": cycle["cycle_index"],
+            # +0.5: centre of the decode pixel, so both scales share one origin
+            "pixel_x": (led["pixel_x"] + 0.5) * to_output - 0.5,
+            "pixel_y": (led["pixel_y"] + 0.5) * to_output - 0.5,
+            "ref_brightness": led["ref_brightness"],
+            "led_index": led["led_index"],
+            "direct_bits": "", "inverted_bits": "",
+            "parity_ok": True, "parity_bit": parity, "expected_parity": parity,
+            "uncertain_bits": 0, "conflict_bits": "",
+            "mean_confidence": round(led["quality"], 4),
+            "mean_inv_confidence": round(led["quality"], 4),
+            "end_marker_ratio": 1.0,
+            "quality": round(led["quality"], 4),
+            "in_range": True,
+            "area": led["area"],
+            "detections": 1,
+            "frames_detected": 1,
+        })
+    return rows, counts
+
+
 def main() -> int:
     args = parse_args()
     config = load_config()
@@ -793,6 +852,17 @@ def main() -> int:
             t_end = cycle["next_sync_start"] / frame_rate
             print(f"\n{label}: Cycle {ci} (frames {cycle['sync_start']}–"
                   f"{cycle['next_sync_start']}, {t_start:.1f}s–{t_end:.1f}s)")
+
+            if args.method == "pixel":
+                cycle_results, counts = decode_cycle_pixels(
+                    cap, cycle, bit_struct, total_leds, args.decode_scale, processing_scale, mask
+                )
+                print(f"  Pixels that flash: {counts.get('flashing', 0)}, decoded cleanly: {counts.get('valid', 0)}")
+                print(f"  LEDs identified: {len(cycle_results)}")
+                if cycle_results:
+                    print(f"  Mean quality: {np.mean([r['quality'] for r in cycle_results]):.3f}")
+                all_results.extend(cycle_results)
+                continue
 
             # Step 1: Extract anchors
             anchors, background = extract_anchors(

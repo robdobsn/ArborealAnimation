@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 from common.config_loader import load_config, add_common_arguments, get_csv_stem
+from methods.parallel import JointSolve
 
 
 # ---------------------------------------------------------------------------
@@ -44,6 +45,11 @@ INTERP_CONFIDENCE_PENALTY = 0.5   # Peak confidence reduction at midpoint of int
 # Cable-distance validation defaults
 CABLE_VALIDATION_FACTOR = 5.0     # Neighbour distance > factor × max_cable_mm → suspect
 MIN_NEIGHBOUR_CONFIDENCE = 0.4    # Neighbour must be at least this confident to be a reference
+
+# Joint solve defaults
+CABLE_LIMIT_MM = 170.0            # Hard maximum straight-line distance between consecutive LEDs
+PIXEL_SCALE = 0.5                 # Scale of the Phase 2/3 pixel coordinates relative to the video
+CAMERAS_FILENAME = "ph4_cameras.json"
 
 
 def parse_args() -> argparse.Namespace:
@@ -125,7 +131,36 @@ def parse_args() -> argparse.Namespace:
         help=f"A LED is flagged if its distance to BOTH immediate strip-neighbours "
              f"exceeds (factor × max_cable_mm) (default: {CABLE_VALIDATION_FACTOR})",
     )
+    joint_group = parser.add_argument_group("Joint solve")
+    joint_group.add_argument(
+        "--joint-solve", action=argparse.BooleanOptionalAction, default=True,
+        help="After the per-LED triangulation, re-solve all LEDs and camera poses together "
+             "with perspective cameras and the cable limit (default: enabled). "
+             "Use --no-joint-solve for the per-LED result only.",
+    )
+    joint_group.add_argument(
+        "--cable-limit-mm", type=float, default=None,
+        help=f"Hard maximum distance in mm between consecutive LEDs on a strip. Default: "
+             f"max_led_spacing_mm in the project config.json, else {CABLE_LIMIT_MM}",
+    )
+    joint_group.add_argument(
+        "--pixel-scale", type=float, default=PIXEL_SCALE,
+        help=f"Scale of the Phase 3 pixel coordinates relative to the video frame; must match "
+             f"the Phase 2 --processing-scale (default: {PIXEL_SCALE})",
+    )
     return parser.parse_args()
+
+
+def video_frame_size(path: Path) -> tuple[float, float] | None:
+    """(width, height) of a video in pixels, or None if it cannot be opened."""
+    import cv2
+
+    cap = cv2.VideoCapture(str(path))
+    try:
+        w, h = cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+    finally:
+        cap.release()
+    return (float(w), float(h)) if w > 0 and h > 0 else None
 
 
 # ---------------------------------------------------------------------------
@@ -136,12 +171,16 @@ def _wls_solve(
     angles_rad: np.ndarray,
     x_mm_vals: np.ndarray,
     weights: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, float]:
+) -> tuple[np.ndarray, np.ndarray, float, np.ndarray]:
     """Weighted least-squares solve for world (X, Y) from projection equations.
 
     Each camera at angle θ gives: x_mm = X·cos(θ) + Y·sin(θ).
 
-    Returns (position_2d, residuals, condition_ratio).
+    Returns (position_2d, residuals, condition_ratio, strong_dir) where
+    *strong_dir* is the unit horizontal direction the cameras constrain best.
+    With one camera (or collinear cameras) it is the only direction measured;
+    the component of the position perpendicular to it is unknown and solved
+    as zero.
     """
     A = np.column_stack([np.cos(angles_rad), np.sin(angles_rad)])
     W = np.diag(weights)
@@ -149,7 +188,8 @@ def _wls_solve(
     AtWb = A.T @ W @ x_mm_vals
 
     # Condition ratio from eigenvalues
-    eigvals = np.linalg.eigvalsh(AtWA)
+    eigvals, eigvecs = np.linalg.eigh(AtWA)
+    strong_dir = eigvecs[:, int(np.argmax(eigvals))]
     eigvals = np.maximum(eigvals, 0.0)  # numerical safety
     lam_max = eigvals.max()
     lam_min = eigvals.min()
@@ -159,7 +199,7 @@ def _wls_solve(
     pos, _, _, _ = np.linalg.lstsq(A.T @ W @ A, AtWb, rcond=None)
 
     residuals = np.abs(A @ pos - x_mm_vals)
-    return pos, residuals, condition_ratio
+    return pos, residuals, condition_ratio, strong_dir
 
 
 def triangulate_led(
@@ -202,7 +242,7 @@ def triangulate_led(
     if weights.sum() == 0:
         weights = np.ones(n_obs)
 
-    pos, residuals, condition_ratio = _wls_solve(angles_rad, x_mm_vals, weights)
+    pos, residuals, condition_ratio, strong_dir = _wls_solve(angles_rad, x_mm_vals, weights)
 
     # --- Outlier detection (only meaningful with ≥3 observations) ---
     inlier_mask = np.ones(n_obs, dtype=bool)
@@ -213,7 +253,7 @@ def triangulate_led(
 
         # Re-solve without outliers if any were found and ≥1 inlier remains
         if not inlier_mask.all() and inlier_mask.sum() >= 1:
-            pos, residuals_inner, condition_ratio = _wls_solve(
+            pos, residuals_inner, condition_ratio, strong_dir = _wls_solve(
                 angles_rad[inlier_mask],
                 x_mm_vals[inlier_mask],
                 weights[inlier_mask],
@@ -257,6 +297,9 @@ def triangulate_led(
         "inliers": n_inliers,
         "outliers": n_outliers,
         "condition_ratio": round(condition_ratio, 4),
+        # Working columns for cable interpolation; not written to the CSV.
+        "_strong_dx": float(strong_dir[0]),
+        "_strong_dy": float(strong_dir[1]),
     }
 
 
@@ -323,7 +366,6 @@ def cable_distance_validate(
     Returns ``(updated_df, stats_dict)``.
     """
     boundaries = compute_strip_boundaries(strip_led_counts)
-    total_leds = sum(strip_led_counts)
     threshold = validation_factor * max_cable_mm
 
     # Build quick lookup: led_index → row dict
@@ -353,9 +395,7 @@ def cable_distance_validate(
                 break
 
         # Search forward for nearest successor that has a position
-        for s in range(idx + 1, strip_end + 2):  # +2 because range is exclusive
-            if s > total_leds:
-                break
+        for s in range(idx + 1, strip_end + 1):  # up to the strip's last LED
             if s in rows_by_idx and rows_by_idx[s].get("confidence", 0) >= min_neighbour_confidence:
                 succ = rows_by_idx[s]
                 break
@@ -399,9 +439,7 @@ def cable_distance_validate(
                        rows_by_idx[p].get("confidence", 0) >= min_neighbour_confidence:
                         pred = rows_by_idx[p]
                         break
-                for s in range(idx + 1, strip_end + 2):
-                    if s > total_leds:
-                        break
+                for s in range(idx + 1, strip_end + 1):
                     if s in rows_by_idx and s not in flagged_indices and \
                        rows_by_idx[s].get("confidence", 0) >= min_neighbour_confidence:
                         succ = rows_by_idx[s]
@@ -571,17 +609,26 @@ def interpolate_cable(
                 if row.get("axes_with_data", 0) != 1:
                     continue  # already fully resolved or no-axis (handled separately)
 
-                # Determine which coord is missing (the one that is 0.0)
-                # Use axes_with_data=1 but check actual x/y to decide which is missing.
-                # A 0° or 180° camera fills X; 90°/270° fills Y.
-                # When axes_with_data=1 the missing axis was left as exactly 0.0.
+                if row.get("source") == "cable_outlier":
+                    continue  # already repositioned between its neighbours
+
+                # The cameras measured this LED along one horizontal direction
+                # only (strong_dir); the perpendicular component was solved as
+                # zero.  Keep the measured component and take the missing one
+                # from the interpolated point.  This works for any camera
+                # angle: for a 0° camera it keeps X and fills Y, for a 45°
+                # camera it fills the component along the other diagonal.
                 updated = dict(row)
                 changed = False
-                if row["x_mm"] == 0.0:
-                    updated["x_mm"] = round(_lerp(L["x_mm"], R["x_mm"], t), 1)
-                    changed = True
-                if row["y_mm"] == 0.0:
-                    updated["y_mm"] = round(_lerp(L["y_mm"], R["y_mm"], t), 1)
+                ux = row.get("_strong_dx")
+                uy = row.get("_strong_dy")
+                if ux is not None and uy is not None and np.isfinite(ux) and np.isfinite(uy):
+                    qx = _lerp(L["x_mm"], R["x_mm"], t)
+                    qy = _lerp(L["y_mm"], R["y_mm"], t)
+                    measured = row["x_mm"] * ux + row["y_mm"] * uy
+                    filled = -qx * uy + qy * ux
+                    updated["x_mm"] = round(measured * ux - filled * uy, 1)
+                    updated["y_mm"] = round(measured * uy + filled * ux, 1)
                     changed = True
                 if changed:
                     updated["axes_with_data"] = 2
@@ -807,7 +854,8 @@ def main() -> int:
 
     # --- Cable-length interpolation ---
     do_single = args.interpolate_single_axis or args.interpolate_no_axis
-    do_no_axis = args.interpolate_no_axis
+    # With the joint solve, undetected LEDs are filled afterwards from its result.
+    do_no_axis = args.interpolate_no_axis and not args.joint_solve
 
     if do_single or do_no_axis:
         print(f"\n  Cable-length interpolation:")
@@ -847,6 +895,57 @@ def main() -> int:
             print(f"\n  Removed {n_invalid} LEDs with index >= {total_leds} "
                   f"(beyond physical strip range)")
             out_df = out_df[~invalid_mask].reset_index(drop=True)
+
+    # --- Joint solve: cameras, perspective and cable limit together ---
+    if args.joint_solve:
+        cable_limit = args.cable_limit_mm
+        if cable_limit is None:
+            cable_limit = float(proj_config.get("max_led_spacing_mm", CABLE_LIMIT_MM))
+        sizes = []
+        for video_cfg in videos:
+            size = video_frame_size(project_dir / video_cfg.get("filename", ""))
+            sizes.append((size[0] * args.pixel_scale, size[1] * args.pixel_scale) if size else None)
+        print(f"\n  Joint solve (cable limit {cable_limit:.0f} mm):")
+        try:
+            out_df, cameras, joint_stats = JointSolve.refine_map(
+                out_df, all_observations, videos, sizes, strip_led_counts, cable_limit)
+        except (ValueError, KeyError) as exc:
+            print(f"    Skipped: {exc}")
+        else:
+            print(f"    LEDs solved:                 {joint_stats['leds']}")
+            print(f"    Median image error:          {joint_stats['median_pixel_error']:.2f} px")
+            print(f"    Sightings ignored:           {joint_stats['observations_ignored']} "
+                  f"of {joint_stats['observations']}")
+            print(f"    LEDs placed by cable (1 camera): {joint_stats['one_camera_leds']}")
+            print(f"    LEDs with no usable sighting:    {joint_stats['rejected_leds']}")
+            print(f"    Neighbour pairs over limit:  {joint_stats['pairs_over_limit']} "
+                  f"of {joint_stats['pairs']}")
+            print(f"    Cameras (configured -> solved):")
+            camera_records = []
+            for vidx, cam in sorted(cameras.items()):
+                v, c = videos[vidx], JointSolve.camera_summary(cam)
+                print(f"      Video {vidx + 1}: angle {float(v.get('camera_angle_deg', 0)):5.0f} -> {c['angle_deg']:5.1f} deg, "
+                      f"distance {float(v['camera_distance_mm']):5.0f} -> {c['distance_mm']:5.0f} mm, "
+                      f"height {float(v['camera_height_mm']):5.0f} -> {c['height_mm']:5.0f} mm")
+                camera_records.append({
+                    "video_index": vidx, "filename": v.get("filename", ""),
+                    "csv_stem": get_csv_stem(videos, vidx), "pixel_scale": args.pixel_scale,
+                    "position_mm": [round(float(x), 1) for x in cam.position],
+                    "rotation_world_to_camera": [[round(float(x), 6) for x in r] for r in cam.rotation],
+                    "cx": cam.cx, "cy": cam.cy, **c,
+                })
+            cameras_path = intermediate_dir / CAMERAS_FILENAME
+            cameras_path.write_text(json.dumps({"cameras": camera_records}, indent=2), encoding="utf-8")
+            print(f"    Wrote {cameras_path}")
+
+            if args.interpolate_no_axis:
+                out_df, fill_stats = interpolate_cable(
+                    out_df, interpolate_single_axis=False, interpolate_no_axis=True,
+                    max_cable_mm=args.max_cable_mm, strip_break_factor=args.strip_break_factor,
+                    max_gap=args.max_gap, confidence_penalty=args.interp_confidence_penalty,
+                    strip_led_counts=strip_led_counts,
+                )
+                print(f"    Undetected LEDs added:       {fill_stats.get('rows_added', 0)}")
 
     # --- Write output ---
     output_path.parent.mkdir(parents=True, exist_ok=True)

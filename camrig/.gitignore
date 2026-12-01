@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+# COHN credentials and certificates — never commit
+cohn_db.json
+*.crt
+# Downloaded media and state snapshots
+downloads/
+snapshots/

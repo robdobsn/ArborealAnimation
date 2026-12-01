@@ -40,7 +40,7 @@ The LED controller (Teensy 4.1 with Art-Net over Ethernet) runs this pattern in 
 1. Reads each video frame and computes aggregate brightness metrics over the masked region
 2. Detects sync headers using derivative-based edges (robust to camera auto-exposure drift)
 3. Segments the video into complete cycles bounded by consecutive sync headers
-4. Auto-detects the step rate from sync pattern timing
+4. Takes the steps per cycle from `strip_led_counts.json` (auto-detected from sync timing if the file is missing)
 5. Assigns each frame a cycle index and step index
 6. Writes a CSV per video to `intermediate/`
 
@@ -61,10 +61,11 @@ The LED controller (Teensy 4.1 with Art-Net over Ethernet) runs this pattern in 
 
 **Script:** `python -m methods.parallel.PostProcPh3 [project_name]`
 
-1. Spatial clustering of anchor positions across all cycles
-2. Majority vote on LED index per cluster
-3. Quality filtering (agreement ≥ 60% → accepted, 40–60% → marginal, < 40% → rejected)
-4. Deduplication and pixel-to-mm coordinate conversion
+1. Input filter: a detection that failed its parity check or has any conflicting inverted bit is discarded (override with `--no-require-parity` / `--max-uncertain-bits N`)
+2. Spatial clustering of anchor positions across all cycles
+3. Majority vote on LED index per cluster
+4. Quality filtering (agreement ≥ 60% → accepted, 20–60% → marginal, < 20% → rejected)
+5. Deduplication and pixel-to-mm coordinate conversion
 
 **Output:** `{video_stem}_ph3_led_positions_2d_voted.csv` per video.
 

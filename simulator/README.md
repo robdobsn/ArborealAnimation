@@ -78,8 +78,8 @@ uv run python simulator/app.py <project> --video 1 --artnet-ip 192.168.1.50 --st
 
 1. Loads the 3D LED positions from `projects/<project>/output/led_positions.csv`
 2. Loads a dark video frame from the selected video as the background
-3. Computes the camera pose for that video using `config.json` parameters
-4. Projects the 3D LED positions onto the 2D video frame
+3. Works out where each LED appears in that video. It fits this from the LEDs the locate pipeline decoded in the video (the Phase 3 file in `intermediate/`), trying a perspective camera and the older flat model and using whichever fits better
+4. If that file is missing, falls back to a camera pose built from the `config.json` distance, height and `--fov-deg`, which is only approximate
 5. Animates the LEDs according to the selected animation pattern
 6. Renders LEDs as coloured circles overlaid on the video frame
 

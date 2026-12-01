@@ -68,8 +68,9 @@ $$(A^T W A)\;\hat{p} = A^T W b$$
 where $W = \text{diag}(w_1, \dots, w_N)$.
 
 For a single camera this is under-determined (one equation, two unknowns) — the
-system projects the observation onto the camera's viewing axis and leaves the
-orthogonal axis at zero, equivalent to the current single-camera behaviour.
+solution lies along the direction the camera measures, $(\cos\theta, \sin\theta)$,
+and the perpendicular component is left at zero. Stage 2 fills that component
+from neighbouring LEDs where it can.
 
 **Z (height)** is computed separately as a quality-weighted average of `y_mm` from
 all cameras — unchanged from the current approach.
@@ -180,8 +181,13 @@ For each gap between two fully-resolved anchors (L, R) in the same strip:
 gap = R.led_index - L.led_index
 for each LED index n in (L+1 .. R-1):
     t = (n - L.led_index) / gap      # 0..1
-    missing_coord = lerp(L, R, t)     # linear interpolation
+    q = lerp(L, R, t)                 # linear interpolation
 ```
+
+For an undetected LED the position is `q`. For a one-axis LED, the component
+along the direction its cameras measured is kept and only the perpendicular
+component is taken from `q`. For a 0° camera that keeps X and fills Y; for a
+45° camera it fills the component along the other diagonal.
 
 ### Confidence Degradation
 
@@ -217,6 +223,40 @@ gap. This blends camera evidence with cable geometry in a single solve rather th
 treating them as separate stages.
 
 ---
+
+## Stage 3: Joint Solve
+
+Stages 1 and 2 treat each LED on its own and each camera as a distant view at
+exactly the configured angle. Stage 3 (`JointSolve.py`, on by default) starts
+from their result and solves every LED position and every camera pose together:
+
+1. **Cameras and shape.** Each video gets a pinhole camera: position (3),
+   direction (3) and a focal length shared by all videos. Cameras and LEDs are
+   solved together by sparse Levenberg–Marquardt on the pixel positions from
+   Phase 3. Sightings more than a few pixels out are down-weighted.
+2. **Size.** Images cannot tell a small tree close up from a large one further
+   away. The result is scaled so the LEDs span the lowest
+   `lowest_led_height_mm` to the highest `highest_led_height_mm` in the config.
+   The configured camera heights keep the tree upright; the configured angles
+   fix which way round it faces.
+3. **Cable limit.** With the cameras fixed, the LEDs are re-solved with a
+   penalty on any pair `i`, `j` on one strip further apart than
+   `|i − j| × cable limit`. Grossly wrong sightings (wrong LED index) are
+   ignored at this stage, so such an LED is placed by its neighbours.
+
+An LED seen by one camera is placed along that camera's line of sight at the
+depth its cable neighbours allow. Its `source` is `interpolated_axis`. An LED
+whose every sighting was ignored has `source` `cable_outlier`.
+
+The solved camera poses are written to `intermediate/ph4_cameras.json` and
+printed next to the configured values; large differences mean the configured
+angle or distance was wrong, which the solve has already corrected for.
+
+| Argument | Default | Description |
+|---|---|---|
+| `--joint-solve` / `--no-joint-solve` | on | Run Stage 3 |
+| `--cable-limit-mm` | `max_led_spacing_mm` in `config.json`, else 170 | Hard maximum distance between consecutive LEDs |
+| `--pixel-scale` | 0.5 | Scale of Phase 3 pixels relative to the video; must match Phase 2's `--processing-scale` |
 
 ## Parameters
 
@@ -279,9 +319,9 @@ The output `led_positions.csv` contains one row per LED:
    no camera evidence gives positions that are purely geometric estimates, suitable
    only for visual display purposes.
 
-5. **The 0.0 sentinel for missing coordinates** could clash with a LED genuinely at
-   x=0 or y=0 on the tree centreline. The implementation uses `axes_with_data`
-   to distinguish these cases, not raw zero checks.
+5. **One-axis LEDs with no nearby anchors stay on a plane through the trunk.**
+   If there are no fully-resolved LEDs within `--max-gap` on both sides, the
+   unmeasured component stays at zero. These rows keep `axes_with_data = 1`.
 
 ---
 

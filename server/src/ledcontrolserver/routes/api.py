@@ -187,9 +187,10 @@ async def put_stop() -> dict:
 async def put_strip_led_count(body: StripLedCountRequest) -> dict:
     """Save the LED count for a specific strip (persisted to disk)."""
     state.saved_strip_led_counts[body.strip] = body.led_count
-    # Also update simple_locate and parallel_locate defaults so locate modes pick up the new value
+    # Also update the locate and animate settings so those modes pick up the new value
     state.simple_locate.strip_led_counts[body.strip] = body.led_count
     state.parallel_locate.strip_led_counts[body.strip] = body.led_count
+    state.animate.strip_counts[body.strip] = body.led_count
     save_strip_led_counts(state.saved_strip_led_counts)
     return {"ok": True}
 

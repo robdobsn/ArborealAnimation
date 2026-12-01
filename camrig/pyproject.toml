@@ -1,0 +1,14 @@
+[project]
+name = "camrig"
+version = "0.1.0"
+description = "Control the GoPro camera rig used to validate the LED map"
+readme = "README.md"
+# open-gopro's Windows BLE backend (winrt) has no prebuilt wheels for 3.13+.
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "open-gopro==0.22.0",
+    "pyyaml>=6.0",
+]
+
+[tool.uv]
+package = false

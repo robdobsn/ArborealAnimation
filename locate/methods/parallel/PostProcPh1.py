@@ -55,6 +55,7 @@ import pandas as pd
 
 from common.config_loader import load_config, add_common_arguments, filter_selected_by_intensity, get_video_frame_range, get_csv_stem
 from common.display_utils import DisplayConfig, scale_frame_for_display, draw_text_overlay
+from methods.parallel.PostProcPh4 import load_strip_led_counts
 
 
 # ---------------------------------------------------------------------------
@@ -352,16 +353,34 @@ def _filter_close_events(
 # Cycle segmentation – uses auto-detected step rate
 # ---------------------------------------------------------------------------
 
+def expected_total_steps(total_leds: int) -> int:
+    """Steps per cycle the sender emits for *total_leds* LEDs.
+
+    Mirrors the server's parallel locate mode: 6 sync + NUM_BITS binary +
+    min(7, NUM_BITS) inverted + 4 check/guard steps.
+    """
+    num_bits = max(1, math.ceil(math.log2(total_leds))) if total_leds > 1 else 1
+    return num_bits + min(7, num_bits) + 10
+
+
 def segment_cycles(
     syncs: list[dict],
     total_frames: int,
+    expected_steps: int | None = None,
 ) -> list[dict]:
     """Segment the video into complete cycles bounded by consecutive sync
     headers.
 
     The step rate is computed as the global average across all sync headers
-    (more robust than any single header's estimate).  The total steps per
-    cycle is auto-detected from cycle_span / global_step_frames.
+    (more robust than any single header's estimate).
+
+    If *expected_steps* is given (known from the LED count) it is used as the
+    steps per cycle, and a sync-to-sync span that is not about one cycle long
+    is skipped.  The sender's step lengths are uneven, so the step width
+    measured from a sync header can be a few percent out — enough to round a
+    28-step cycle to 27 or 29 and shift every bit window.  Without
+    *expected_steps* the count is auto-detected from
+    cycle_span / global_step_frames.
 
     Returns list of cycle dicts.
     """
@@ -381,7 +400,14 @@ def segment_cycles(
         cycle_span = next_sync["start_frame"] - this_sync["start_frame"]
 
         # Auto-detect total steps using global step estimate
-        total_steps = round(cycle_span / global_step_frames)
+        measured_steps = cycle_span / global_step_frames
+        total_steps = round(measured_steps)
+        if expected_steps is not None:
+            if abs(measured_steps - expected_steps) > 1.5:
+                print(f"    Skipping sync {i}→{i + 1}: span is {measured_steps:.1f} steps, "
+                      f"expected {expected_steps} (missed or false sync header?)")
+                continue
+            total_steps = expected_steps
 
         cycles.append({
             "cycle_index": i,
@@ -468,12 +494,17 @@ def main() -> int:
         print("ParallelPh1: no videos in config")
         return 1
 
-    num_leds = proj_config.get("num_leds", 500)
-    num_bits = math.ceil(math.log2(num_leds)) if num_leds > 1 else 1
-    num_inverted = min(7, num_bits)
-
-    print(f"ParallelPh1: num_leds={num_leds}, num_bits={num_bits}, "
-          f"num_inverted={num_inverted} (total_steps auto-detected from data)")
+    # Steps per cycle are known when the LED count is known.
+    strip_led_counts = load_strip_led_counts(project_dir)
+    expected_steps: int | None = None
+    if strip_led_counts and sum(strip_led_counts) > 0:
+        num_leds = sum(strip_led_counts)
+        expected_steps = expected_total_steps(num_leds)
+        print(f"ParallelPh1: {num_leds} LEDs (strip_led_counts.json) → "
+              f"{expected_steps} steps per cycle")
+    else:
+        print("ParallelPh1: strip_led_counts.json not found; "
+              "steps per cycle will be auto-detected from the video")
 
     # Select videos
     if args.video:
@@ -637,7 +668,7 @@ def main() -> int:
         # ------------------------------------------------------------------
         # Segment into cycles
         # ------------------------------------------------------------------
-        cycles = segment_cycles(syncs, len(records))
+        cycles = segment_cycles(syncs, len(records), expected_steps)
         print(f"  Found {len(cycles)} complete cycle(s)")
 
         for cyc in cycles:

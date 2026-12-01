@@ -164,10 +164,11 @@ An object with project-level settings and a videos array:
 | Field | Description |
 |-------|-------------|
 | `num_leds` | Total LED count (must match the Art-Net sender) |
+| `max_led_spacing_mm` | Optional. Hard maximum distance between consecutive LEDs on a strip, used by Phase 4's joint solve (default 170) |
 | `videos[].filename` | Path to video file, relative to project folder |
 | `videos[].camera_height_mm` | Camera height above ground (mm) |
 | `videos[].camera_distance_mm` | Horizontal distance to tree centre (mm) |
-| `videos[].camera_angle_deg` | Compass angle (0°, 90°, 180°, 270° typical) |
+| `videos[].camera_angle_deg` | Angle of the camera position around the tree, increasing in one consistent direction (any angle; 0°, 45°, 90° … typical). In the map, a camera at angle θ measures the horizontal direction (cos θ, sin θ) across its image |
 | `videos[].lowest_led_height_mm` | Estimated lowest LED height (mm) |
 | `videos[].highest_led_height_mm` | Estimated highest LED height (mm) |
 | `videos[].led_span_mm` | Vertical LED span (mm) |

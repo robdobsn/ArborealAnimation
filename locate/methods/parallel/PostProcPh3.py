@@ -36,9 +36,17 @@ from common.config_loader import load_config, add_common_arguments, filter_selec
 # ---------------------------------------------------------------------------
 # Defaults
 # ---------------------------------------------------------------------------
-CLUSTER_MERGE_RADIUS = 8.0        # Pixels (at Ph2 processing scale) for cross-cycle clustering
+CLUSTER_MERGE_RADIUS = 8.0        # Pixels (at Ph2 processing scale): sightings of one LED index this close are one LED
+POSITION_CONFLICT_RADIUS = 2.0    # Two different LED indices this close cannot both be right; the better one is kept
 MIN_QUALITY_INPUT = 0.15          # Minimum Ph2 quality to include in voting
-MAX_UNCERTAIN_BITS = 3            # Discard detections with more than this many inverted-bit conflicts
+# A detection that fails either self-check is discarded before voting.  On the
+# example project, 1% of detections passing both checks were more than 1 m from
+# where the other cameras put that LED, against 10% of those failing parity and
+# 16% of those passing parity with conflicting inverted bits (parity cannot see
+# an even number of wrong bits).  With several cycles per video an LED is still
+# located if it decodes cleanly in any one of them.
+MAX_UNCERTAIN_BITS = 0            # Discard detections with more than this many inverted-bit conflicts
+REQUIRE_PARITY = True             # Discard detections whose parity check failed
 MIN_AGREEMENT_RATIO = 0.2         # Below this → rejected
 ACCEPTED_AGREEMENT = 0.6          # At or above this → accepted; between this and MIN → marginal
 
@@ -67,7 +75,33 @@ def parse_args() -> argparse.Namespace:
         "--max-uncertain-bits", type=int, default=MAX_UNCERTAIN_BITS,
         help=f"Maximum uncertain (conflicting inverted) bits allowed (default: {MAX_UNCERTAIN_BITS})",
     )
+    parser.add_argument(
+        "--require-parity", action=argparse.BooleanOptionalAction, default=REQUIRE_PARITY,
+        help="Discard detections whose parity check failed "
+             f"(default: {'enabled' if REQUIRE_PARITY else 'disabled'})",
+    )
     return parser.parse_args()
+
+
+# ---------------------------------------------------------------------------
+# Input filter
+# ---------------------------------------------------------------------------
+
+def filter_decodings(
+    df: pd.DataFrame,
+    min_quality: float = MIN_QUALITY_INPUT,
+    max_uncertain_bits: int = MAX_UNCERTAIN_BITS,
+    require_parity: bool = REQUIRE_PARITY,
+) -> pd.DataFrame:
+    """Return the Phase 2 detections that are allowed to vote."""
+    keep = (
+        df["in_range"].astype(bool)
+        & (df["quality"] >= min_quality)
+        & (df["uncertain_bits"] <= max_uncertain_bits)
+    )
+    if require_parity:
+        keep &= df["parity_ok"].astype(bool)
+    return df[keep].copy()
 
 
 # ---------------------------------------------------------------------------
@@ -118,12 +152,51 @@ def cluster_decodings(
     return clusters
 
 
+def group_decodings(decodings: list[dict], merge_radius: float) -> list[list[dict]]:
+    """Group decodings that are the same LED: same index, same place.
+
+    Grouping is by LED index first.  (Grouping by position first, as this
+    used to, chains closely spaced LEDs into one group, and the vote then
+    keeps only one of them.)  One index seen in two places — a reflection, or
+    a mis-read — gives two groups; the caller keeps the better one.
+    """
+    by_index: dict[int, list[dict]] = {}
+    for d in decodings:
+        by_index.setdefault(int(d["led_index"]), []).append(d)
+    groups: list[list[dict]] = []
+    for same_index in by_index.values():
+        groups.extend(cluster_decodings(same_index, merge_radius))
+    return groups
+
+
+def drop_position_conflicts(voted: list[dict], radius: float) -> tuple[list[dict], int]:
+    """Where two different LED indices are voted at the same spot, keep the better."""
+    if len(voted) < 2:
+        return voted, 0
+    order = sorted(range(len(voted)), key=lambda i: -voted[i]["quality"])
+    pos = np.array([(v["pixel_x"], v["pixel_y"]) for v in voted])
+    kept: list[int] = []
+    for i in order:
+        if kept:
+            d = np.hypot(*(pos[kept] - pos[i]).T)
+            if d.min() <= radius:
+                continue
+        kept.append(i)
+    kept.sort()
+    return [voted[i] for i in kept], len(voted) - len(kept)
+
+
 # ---------------------------------------------------------------------------
 # Voting
 # ---------------------------------------------------------------------------
 
-def vote_cluster(cluster: list[dict]) -> dict | None:
-    """Majority-vote LED index and compute quality metrics for a spatial cluster."""
+def vote_cluster(cluster: list[dict], n_cycles: int | None = None) -> dict | None:
+    """Vote on the LED index of a group and compute its quality metrics.
+
+    With *n_cycles* (the number of cycles decoded in the video) agreement is
+    the fraction of those cycles in which the LED was seen here; without it,
+    the fraction of the group's decodings that agree (the older behaviour).
+    """
     if not cluster:
         return None
 
@@ -160,6 +233,9 @@ def vote_cluster(cluster: list[dict]) -> dict | None:
     # Cycle counts
     cycles_total = len(set(d["cycle_index"] for d in cluster))
     cycles_agree = len(set(d["cycle_index"] for d in agreeing))
+    if n_cycles:
+        cycles_total = n_cycles
+        agreement_ratio = min(1.0, cycles_agree / n_cycles)
 
     # Uncertain bits mean
     uncertain_per_obs = float(np.mean([d["uncertain_bits"] for d in agreeing]))
@@ -293,6 +369,7 @@ def main() -> int:
     merge_radius = args.merge_radius
     min_quality = args.min_quality
     max_uncertain_bits = args.max_uncertain_bits
+    require_parity = args.require_parity
 
     # Load strip LED counts for index-range filtering
     from methods.parallel.PostProcPh4 import load_strip_led_counts
@@ -327,16 +404,13 @@ def main() -> int:
         print(f"{label}: loaded Phase 2 CSV ({len(df)} rows)")
 
         # --- Filter ---
-        df_filtered = df[
-            df["in_range"]
-            & (df["quality"] >= min_quality)
-            & (df["uncertain_bits"] <= max_uncertain_bits)
-        ].copy()
+        df_filtered = filter_decodings(df, min_quality, max_uncertain_bits, require_parity)
         n_filtered = len(df) - len(df_filtered)
         if n_filtered > 0:
             print(f"{label}: filtered {n_filtered} rows "
                   f"(out of range, quality < {min_quality}, "
-                  f"or uncertain_bits > {max_uncertain_bits})")
+                  f"uncertain_bits > {max_uncertain_bits}"
+                  f"{', or parity failed' if require_parity else ''})")
         n_cycles = df_filtered["cycle_index"].nunique()
         print(f"{label}: {len(df_filtered)} decodings from {n_cycles} cycles")
 
@@ -347,15 +421,16 @@ def main() -> int:
         # --- Spatial clustering ---
         t0 = time.monotonic()
         decodings = df_filtered.to_dict("records")
-        clusters = cluster_decodings(decodings, merge_radius)
+        clusters = group_decodings(decodings, merge_radius)
+        n_cycles = len(set(d["cycle_index"] for d in decodings))
         t_cluster = time.monotonic() - t0
-        print(f"{label}: clustered into {len(clusters)} spatial groups ({t_cluster:.1f}s)")
+        print(f"{label}: {len(clusters)} groups of same index and place ({t_cluster:.1f}s)")
 
         # --- Voting ---
         voted_results: list[dict] = []
         rejected_count = 0
         for cluster in clusters:
-            result = vote_cluster(cluster)
+            result = vote_cluster(cluster, n_cycles)
             if result is None:
                 continue
             if result["category"] == "rejected":
@@ -364,7 +439,10 @@ def main() -> int:
             voted_results.append(result)
 
         print(f"{label}: {len(voted_results)} voted LEDs "
-              f"({rejected_count} clusters rejected, agreement < {MIN_AGREEMENT_RATIO:.0%})")
+              f"({rejected_count} groups rejected, seen in < {MIN_AGREEMENT_RATIO:.0%} of {n_cycles} cycles)")
+        voted_results, n_conflicts = drop_position_conflicts(voted_results, POSITION_CONFLICT_RADIUS)
+        if n_conflicts:
+            print(f"{label}: dropped {n_conflicts} LEDs voted at the same spot as a better one")
 
         if not voted_results:
             print(f"{label}: no results after voting; skipping.")

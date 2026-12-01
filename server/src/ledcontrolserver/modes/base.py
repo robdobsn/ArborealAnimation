@@ -81,6 +81,16 @@ class PatternMode(abc.ABC):
         if desired is not None:
             await self._send_universes(desired)
 
+    async def preview_frame(self, state: AppState) -> None:
+        """Generate one frame without transmitting it.
+
+        Used when no controller address is set but 3D viewers are connected:
+        the frame is kept so :meth:`get_led_colors` can report it.
+        """
+        desired = await self.generate_frame(state)
+        if desired is not None:
+            self._last_sent = dict(desired)
+
     # ------------------------------------------------------------------
     # Abstract
     # ------------------------------------------------------------------
@@ -94,6 +104,16 @@ class PatternMode(abc.ABC):
             LED that should be sent, or ``None`` if the output hasn't changed
             since the last call and no retransmission is needed.
         """
+
+    def seconds_until_next_step(self) -> float | None:
+        """Time until this mode's output next changes, for timed sequences.
+
+        The sender loop wakes at this moment instead of waiting for its next
+        regular tick, so steps last their configured time rather than being
+        rounded up to a multiple of the loop interval.  ``None`` (the default)
+        means the mode has no step timing.
+        """
+        return None
 
     def get_led_colors(self, state: AppState) -> np.ndarray | None:
         """Return the current per-LED RGB as (N, 3) float [0, 1] array.
@@ -200,6 +220,8 @@ class PatternMode(abc.ABC):
                 start_led = u * ArtNetSender.LEDS_PER_UNIVERSE
                 n_leds = min(len(data) // 3, ArtNetSender.LEDS_PER_UNIVERSE)
                 for i in range(n_leds):
+                    if start_led + i >= count:
+                        break  # headroom beyond this strip's LEDs, not the next strip
                     global_idx = led_offset + start_led + i
                     if global_idx < total:
                         result[global_idx, 0] = data[i * 3] / 255.0

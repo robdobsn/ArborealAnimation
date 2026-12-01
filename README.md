@@ -11,6 +11,7 @@ End-to-end toolkit for an addressable LED installation - focusing primarily on m
 | **Server** | `server/` | Web UI (React/TypeScript) backed by a Python FastAPI server that sends Art-Net DMX packets to drive LEDs in real time. Includes find, locate-pattern, and animate modes. |
 | **Firmware** | `firmware/` | Teensy 4.1 C++ firmware (PlatformIO) that receives Art-Net over Ethernet and drives up to 4 × 1000 WS2812 LED strips via OctoWS2811. |
 | **Hardware** | `hardware/` | PCB schematics and design files for the physical controller board (Teensy 4.1 + Ethernet + OctoWS2811 + power distribution). |
+| **Camera rig** | `camrig/` | GoPro control (Open GoPro over Bluetooth / home WiFi) for validating the LED map — see [devdocs/mapping-validation](devdocs/mapping-validation/plan.md). |
 | **Projects** | `projects/` | Per-installation data shared across locate, simulator, and server — strip configuration, captured video, and computed LED positions. |
 
 ## Workflow Overview

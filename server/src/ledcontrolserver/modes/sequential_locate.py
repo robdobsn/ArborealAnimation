@@ -35,6 +35,12 @@ class SequentialLocateMode(PatternMode):
         self._strip_counts = []
         self._period_ms = 0
 
+    def seconds_until_next_step(self) -> float | None:
+        if self._start_time is None or self._period_ms <= 0:
+            return None
+        step_s = self._period_ms / 1000.0
+        return step_s - ((time.monotonic() - self._start_time) % step_s)
+
     async def generate_frame(self, state: AppState) -> dict[int, bytes] | None:
         sl = state.simple_locate
         strip_counts = list(sl.strip_led_counts)

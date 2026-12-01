@@ -11,5 +11,9 @@ if _root not in sys.path:
 from patterns import AnimationRegistry  # noqa: E402, F401
 from patterns.base import Animation, AnimationMetadata, ParamDef  # noqa: E402, F401
 from patterns.factory import AnimationRegistry  # noqa: E402, F811, F401
+from patterns.led_map import LedMap, load_led_map, to_dense  # noqa: E402, F401
 
-__all__ = ["AnimationRegistry", "Animation", "AnimationMetadata", "ParamDef"]
+__all__ = [
+    "AnimationRegistry", "Animation", "AnimationMetadata", "ParamDef",
+    "LedMap", "load_led_map", "to_dense",
+]

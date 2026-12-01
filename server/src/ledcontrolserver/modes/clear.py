@@ -17,6 +17,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from ..artnet import ArtNetSender
 from .base import BLACK_UNIVERSE, PatternMode
 
@@ -71,3 +73,7 @@ class ClearMode(PatternMode):
     async def generate_frame(self, state: AppState) -> dict[int, bytes] | None:
         # Not used — send_frame is overridden — but required by ABC.
         return None
+
+    def get_led_colors(self, state: AppState) -> np.ndarray:
+        """Every LED is off (so the 3D view clears too)."""
+        return np.zeros((sum(state.saved_strip_led_counts), 3), dtype=np.float32)

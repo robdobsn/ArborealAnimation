@@ -46,6 +46,12 @@ class ParallelLocateMode(PatternMode):
         self._strip_counts = []
         self._hold_ms = 0
 
+    def seconds_until_next_step(self) -> float | None:
+        if self._start_time is None or self._hold_ms <= 0:
+            return None
+        step_s = self._hold_ms / 1000.0
+        return step_s - ((time.monotonic() - self._start_time) % step_s)
+
     async def generate_frame(self, state: AppState) -> dict[int, bytes] | None:
         pl = state.parallel_locate
         strip_counts = list(pl.strip_led_counts)

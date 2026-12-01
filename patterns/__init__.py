@@ -8,5 +8,6 @@ from . import fountain  # noqa: F401
 from . import fire  # noqa: F401
 from . import flame_jets  # noqa: F401
 from . import flames  # noqa: F401
+from . import wipe  # noqa: F401
 
 __all__ = ["AnimationRegistry"]

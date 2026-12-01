@@ -80,6 +80,10 @@ def parse_args() -> argparse.Namespace:
         help="pixel: decode every pixel and group by LED (default); anchor: find blobs, then decode each blob",
     )
     parser.add_argument(
+        "--max-cycles", type=int, default=None,
+        help="Decode at most this many cycles per video, spread evenly through it (default: all)",
+    )
+    parser.add_argument(
         "--decode-scale", type=float, default=DECODE_SCALE,
         help=f"Scale at which the pixel method reads the video (default: {DECODE_SCALE})",
     )
@@ -799,6 +803,10 @@ def main() -> int:
                 "step_frames": step_frames,
             })
 
+        if args.max_cycles and len(cycles) > args.max_cycles:
+            keep = np.linspace(0, len(cycles) - 1, args.max_cycles).round().astype(int)
+            print(f"{label}: using {args.max_cycles} of {len(cycles)} cycles (--max-cycles)")
+            cycles = [cycles[i] for i in keep]
         total_steps = cycles[0]["total_steps"]
         print(f"{label}: {len(cycles)} cycles, {total_steps} steps/cycle, "
               f"step_frames≈{cycles[0]['step_frames']:.1f}")

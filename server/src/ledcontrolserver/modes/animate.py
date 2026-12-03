@@ -137,7 +137,7 @@ class AnimateMode(PatternMode):
         if current_key != self._last_key:
             try:
                 self._animation = AnimationRegistry.create(
-                    anim.animation_name, led_map.positions, **anim_params
+                    anim.animation_name, led_map.positions, led_map.indices, **anim_params
                 )
                 log.info("Initialised animation '%s' for %d LEDs (params=%s)",
                          anim.animation_name, len(led_map), anim_params)

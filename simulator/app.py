@@ -681,7 +681,7 @@ def main() -> int:
                 print(f"Warning: animation '{name}' does not use {flag}; option ignored")
                 warned_unused.add(param)
         try:
-            return cls(led_positions, **kwargs)
+            return cls(led_positions, led_indices=led_map.indices, **kwargs)
         except Exception as exc:  # pragma: no cover - defensive
             raise RuntimeError(f"Failed to initialize animation '{name}': {exc}") from exc
 

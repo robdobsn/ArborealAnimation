@@ -24,6 +24,18 @@ The simulator automatically loads `led_positions.csv` from the project's output 
 
 > **Tip:** If you want to experiment with a different LED positions file without modifying the project output, you can place a `led_positions.csv` in the `simulator/` folder — it will be used instead.
 
+## Rendering to Image Files
+
+`render.py` renders an animation on a project's LED map without a window, a video or the tree. It writes a contact sheet (one column per moment in time, one row per viewpoint) and optionally a video. Run it from **`server/`**:
+
+```powershell
+cd server
+uv run python ../simulator/render.py tree blaze
+uv run python ../simulator/render.py tree drips --seconds 6 --param rate_hz=20 --video drips.mp4
+```
+
+The sheet is written to `projects/<project>/output/<animation>.png` unless `--out` is given. `--views` chooses from `south`, `north`, `east`, `west` and `top`; `--param NAME=VALUE` sets any animation parameter; `--list` lists the animations.
+
 ## Available Animations
 
 List all available animations:

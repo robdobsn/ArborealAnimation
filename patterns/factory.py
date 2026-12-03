@@ -27,12 +27,13 @@ class AnimationRegistry:
         return cls._registry.get(name)
 
     @classmethod
-    def create(cls, name: str, led_positions: np.ndarray, **kwargs: float) -> Animation:
+    def create(cls, name: str, led_positions: np.ndarray, led_indices: np.ndarray | None = None,
+               **kwargs: float) -> Animation:
         animation_cls = cls._registry.get(name)
         if animation_cls is None:
             available = ", ".join(cls.names()) or "<none>"
             raise ValueError(f"Unknown animation '{name}'. Available: {available}")
-        return animation_cls(led_positions, **kwargs)
+        return animation_cls(led_positions, led_indices=led_indices, **kwargs)
 
     @classmethod
     def get_param_defs(cls, name: str) -> list:

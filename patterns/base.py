@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from .tree_geometry import TreeGeometry
 
 
 @dataclass(frozen=True)
@@ -34,9 +37,17 @@ class Animation(ABC):
 
     metadata: AnimationMetadata
 
-    def __init__(self, led_positions: np.ndarray, **kwargs: Any) -> None:
+    def __init__(self, led_positions: np.ndarray, led_indices: np.ndarray | None = None, **kwargs: Any) -> None:
         self.led_positions = led_positions
+        # LED index of each row of ``led_positions`` (None: row N is LED N).
+        self.led_indices = led_indices
         self.configure(**kwargs)
+
+    @property
+    def tree(self) -> "TreeGeometry":
+        """Tree-shaped coordinates of the LEDs (shared and cached between animations)."""
+        from .tree_geometry import get_tree_geometry  # noqa: PLC0415
+        return get_tree_geometry(self.led_positions, self.led_indices)
 
     def configure(self, **kwargs: Any) -> None:
         """Override to pull named arguments from ``kwargs`` when needed."""
@@ -53,3 +64,10 @@ class Animation(ABC):
     @classmethod
     def names(cls) -> Iterable[str]:
         yield cls.metadata.name
+
+
+def color_param(value: Any, default: Iterable[float]) -> np.ndarray:
+    """An RGB 0-255 parameter as a float32 colour in [0, 1]; *default* (0-255) if it is not three numbers."""
+    if not (isinstance(value, (list, tuple)) and len(value) == 3):
+        value = default
+    return np.clip(np.array(list(value), dtype=np.float32) / 255.0, 0.0, 1.0)

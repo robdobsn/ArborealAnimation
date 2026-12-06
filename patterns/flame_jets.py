@@ -1,165 +1,104 @@
-"""Flame jets animation - jets of licking flame shooting up from the base."""
-
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
 from .base import Animation, AnimationMetadata, ParamDef
+from .blaze import fire_colors
 from .factory import AnimationRegistry
+from .tree_geometry import ValueNoise
+
+_RISE_S = 0.45      # time for a jet to shoot to its full height
+_HOLD_S = 0.15      # time it stands there
+_EDGE_MM = 300.0    # softness of a jet's top and bottom
+_TRUNK_MM = 250.0   # LEDs this close to the trunk axis belong to every jet
+
+
+@dataclass
+class _Jet:
+    angle: float        # direction round the trunk, radians
+    reach_mm: float     # height it shoots to
+    age: float = 0.0
+
+
+@dataclass(frozen=True)
+class _FlameJetsMetadata(AnimationMetadata):
+    pass
 
 
 @AnimationRegistry.register
 class FlameJetsAnimation(Animation):
-    """Bright flame jets licking up from the base of the tree."""
-    
-    metadata = AnimationMetadata(
+    """Jets of flame that shoot up one side of the tree, lift off and die away, again and again.
+
+    Each jet fills a sector round the trunk.  It shoots up fast, then its
+    base lifts off the ground and chases the top, so the flame leaves upwards.
+    """
+
+    metadata = _FlameJetsMetadata(
         name="flame_jets",
-        description="Bright jets of flame licking up from the base",
+        description="Jets of flame shoot up the tree, die away and go again.",
         parameters={
-            "num_concurrent_jets": "Maximum concurrent flame jets",
-            "base_color": "Base colour of flame jets (RGB 0-255)",
+            "rate_hz": "Jets per second",
+            "jet_height": "How far up the tree the jets reach (1 = to the top)",
+            "width_deg": "How far round the tree each jet spreads",
+            "die_s": "How long a jet takes to die away",
+            "embers": "Brightness of the glow left at the foot of the tree",
         },
         param_defs=[
-            ParamDef("num_concurrent_jets", "Concurrent Jets", "int", 30, 1, 50, 1, "Number of concurrent flame jets"),
-            ParamDef("base_color", "Jet Colour", "color", [255, 179, 0], description="Base colour of flame jets"),
+            ParamDef("rate_hz", "Jets per Second", "float", 1.2, 0.1, 6.0, 0.1, "Jets per second"),
+            ParamDef("jet_height", "Jet Height", "float", 1.0, 0.3, 1.2, 0.05, "How far up the tree the jets reach (1 = to the top)"),
+            ParamDef("width_deg", "Jet Width (deg)", "float", 140.0, 40.0, 360.0, 10.0, "How far round the tree each jet spreads"),
+            ParamDef("die_s", "Die Away (s)", "float", 0.8, 0.2, 3.0, 0.1, "How long a jet takes to die away"),
+            ParamDef("embers", "Embers", "float", 0.3, 0.0, 1.0, 0.05, "Brightness of the glow left at the foot of the tree"),
         ],
     )
 
-    def configure(self, **kwargs: Any) -> None:
-        self.jet_speed = float(kwargs.get("jet_speed_mm_s", 1500.0))
-        self.spawn_rate = float(kwargs.get("spawn_rate", 3.0))
-        num_jets_param = int(kwargs.get("num_concurrent_jets", 30))
-        self.num_jets = max(1, min(50, num_jets_param))
-        
-        base_color_raw = kwargs.get("base_color", [255, 179, 0])
-        if isinstance(base_color_raw, (list, tuple)) and len(base_color_raw) == 3:
-            base = np.array(base_color_raw, dtype=float) / 255.0
-        else:
-            base = np.array([1.0, 0.7, 0.0])
-        
-        # Get LED positions
-        self.z = self.led_positions[:, 2]
-        self.x = self.led_positions[:, 0]
-        self.y = self.led_positions[:, 1]
-        
-        # Tree dimensions
-        self.z_min = float(np.min(self.z))
-        self.z_max = float(np.max(self.z))
-        self.tree_height = self.z_max - self.z_min
-        
-        # Track active flame jets
-        self.jet_positions = np.full(self.num_jets, self.z_min)
-        self.jet_active = np.zeros(self.num_jets, dtype=bool)
-        self.jet_max_height = np.zeros(self.num_jets)
-        self.jet_width = np.zeros(self.num_jets)
-        self.jet_x_offset = np.zeros(self.num_jets)
-        self.jet_y_offset = np.zeros(self.num_jets)
-        self.jet_brightness = np.ones(self.num_jets)
-        
-        # Flame colours derived from base colour
-        self.flame_colors = np.array([
-            np.clip(base * 1.4 + np.array([0.15, 0.15, 0.0]), 0.0, 1.0),
-            np.clip(base * 1.2 + np.array([0.05, 0.05, 0.0]), 0.0, 1.0),
-            np.clip(base, 0.0, 1.0),
-            base * 0.7,
-        ])
-        
-        # Per-LED flicker parameters
-        n_leds = len(self.z)
-        self.led_flicker_freq = np.random.uniform(8.0, 15.0, n_leds)
-        self.led_flicker_phase = np.random.uniform(0, 2 * np.pi, n_leds)
+    def configure(self, **kwargs: Any) -> None:  # type: ignore[override]
+        self.rate_hz = max(0.0, float(kwargs.get("rate_hz", 1.2)))
+        self.jet_height = max(0.05, float(kwargs.get("jet_height", 1.0)))
+        self.half_width = np.radians(max(10.0, float(kwargs.get("width_deg", 140.0)))) / 2.0
+        self.die_s = max(0.05, float(kwargs.get("die_s", 0.8)))
+        embers = float(np.clip(float(kwargs.get("embers", 0.3)), 0.0, 1.0))
 
-    def update(self, elapsed: float, dt: float) -> np.ndarray:
-        """Update flame jets animation.
-        
-        Returns:
-            RGB colors array of shape (n_leds, 3)
-        """
-        n_leds = len(self.z)
-        colors = np.zeros((n_leds, 3), dtype=np.float32)
-        
-        # Spawn new jets randomly
-        if np.random.random() < self.spawn_rate * dt:
-            # Find an inactive jet to activate
-            inactive = np.where(~self.jet_active)[0]
-            if len(inactive) > 0:
-                j = inactive[0]
-                self.jet_positions[j] = self.z_min
-                self.jet_active[j] = True
-                self.jet_max_height[j] = np.random.uniform(self.tree_height * 0.3, self.tree_height * 0.9)
-                self.jet_width[j] = np.random.uniform(80.0, 150.0)  # Narrow jets
-                self.jet_x_offset[j] = np.random.uniform(-500.0, 500.0)
-                self.jet_y_offset[j] = np.random.uniform(-500.0, 500.0)
-                self.jet_brightness[j] = np.random.uniform(0.9, 1.0)
-        
-        # Update active jets
-        distance_moved = dt * self.jet_speed
-        
-        for j in range(self.num_jets):
-            if not self.jet_active[j]:
-                continue
-            
-            # Move jet upward
-            self.jet_positions[j] += distance_moved
-            
-            # Deactivate if it reaches its max height
-            height_traveled = self.jet_positions[j] - self.z_min
-            if height_traveled >= self.jet_max_height[j]:
-                self.jet_active[j] = False
-                continue
-            
-            # Calculate jet properties
-            jet_base_z = self.z_min
-            jet_top_z = self.jet_positions[j]
-            jet_length = jet_top_z - jet_base_z
-            
-            # Light LEDs in jet path
-            for i in range(n_leds):
-                led_z = self.z[i]
-                
-                # Check if LED is within vertical extent of jet
-                if led_z < jet_base_z or led_z > jet_top_z:
-                    continue
-                
-                # Position within jet (0 at base, 1 at tip)
-                jet_position = (led_z - jet_base_z) / max(jet_length, 1.0)
-                
-                # Jet tapers slightly toward tip (but stays mostly narrow)
-                taper_factor = 1.0 - jet_position * 0.3
-                jet_width_at_height = self.jet_width[j] * taper_factor
-                
-                # Check horizontal distance from jet center
-                dx = self.x[i] - self.jet_x_offset[j]
-                dy = self.y[i] - self.jet_y_offset[j]
-                horizontal_dist = np.sqrt(dx**2 + dy**2)
-                
-                if horizontal_dist > jet_width_at_height:
-                    continue
-                
-                # Intensity based on position - MINIMAL FADE
-                horizontal_fade = 0.9 + 0.1 * (1.0 - (horizontal_dist / jet_width_at_height))
-                
-                # All bright - no dimming
-                tip_boost = 1.0  # Maximum brightness everywhere
-                
-                # Choose color based on position (yellow at tip, orange-red at base)
-                if jet_position > 0.7:
-                    jet_color = self.flame_colors[0]  # Bright yellow at tip
-                elif jet_position > 0.4:
-                    jet_color = self.flame_colors[1]  # Bright orange-yellow
-                else:
-                    jet_color = self.flame_colors[2]  # Bright orange at base
-                
-                # Combine factors - MAXIMUM BRIGHTNESS
-                intensity = self.jet_brightness[j] * horizontal_fade * tip_boost
-                
-                # Minimal flickering - stay bright
-                flicker = 0.95 + 0.05 * np.sin(2 * np.pi * self.led_flicker_freq[i] * elapsed + self.led_flicker_phase[i])
-                flicker *= np.random.uniform(0.98, 1.02)
-                
-                jet_contrib = jet_color * intensity * flicker
-                colors[i] = np.maximum(colors[i], jet_contrib)
-        
-        return colors
+        tree = self.tree
+        self.rng = np.random.default_rng(kwargs.get("seed"))
+        self.xyz = tree.positions.astype(np.float32)
+        self.z = tree.height.astype(np.float32)
+        self.top = float(tree.height.max()) if len(tree) else 1.0
+        self.angle = tree.angle
+        self.on_trunk = tree.radius < _TRUNK_MM
+        self.ember_heat = embers * np.clip(1.0 - self.z / 500.0, 0.0, 1.0)
+        self.gain = tree.evenness(0.5)
+        self.noise = ValueNoise(seed=11)
+        self.jets: list[_Jet] = []
+
+    def _jet_heat(self, jet: _Jet) -> np.ndarray:
+        top = jet.reach_mm * (1.0 - (1.0 - min(1.0, jet.age / _RISE_S)) ** 2)
+        dying = max(0.0, jet.age - _RISE_S - _HOLD_S) / self.die_s
+        base = jet.reach_mm * dying ** 1.5                           # the foot lifts off and chases the top
+        column = np.clip((top - self.z) / _EDGE_MM, 0.0, 1.0) * np.clip((self.z - base) / _EDGE_MM, 0.0, 1.0)
+        away = np.abs((self.angle - jet.angle + np.pi) % (2.0 * np.pi) - np.pi)
+        sector = np.where(self.on_trunk, 1.0, np.sqrt(np.clip(1.0 - away / self.half_width, 0.0, 1.0)))
+        hotter_low = 0.6 + 0.4 * np.clip(1.0 - (self.z - base) / max(top - base, 1.0), 0.0, 1.0)
+        return column * sector * hotter_low * (1.0 - 0.4 * min(1.0, dying))
+
+    def update(self, elapsed: float, dt: float) -> np.ndarray:  # type: ignore[override]
+        dt = max(dt, 0.0)
+        for _ in range(int(self.rng.poisson(self.rate_hz * dt))):
+            reach = self.top * self.jet_height * self.rng.uniform(0.6, 1.0)
+            self.jets.append(_Jet(float(self.rng.uniform(-np.pi, np.pi)), reach))
+        for jet in self.jets:
+            jet.age += dt
+        self.jets = [j for j in self.jets if j.age < _RISE_S + _HOLD_S + self.die_s]
+
+        heat = np.zeros(len(self.z), dtype=np.float32)
+        for jet in self.jets:
+            heat = np.maximum(heat, self._jet_heat(jet))
+        if len(heat):
+            rising = self.xyz / 400.0
+            rising[:, 2] -= 2000.0 * elapsed / 400.0
+            heat = heat * (0.45 + 0.95 * self.noise(rising))
+        embers = self.ember_heat * (0.7 + 0.3 * np.sin(3.0 * elapsed + self.xyz[:, 0] * 0.01)) if len(heat) else heat
+        return fire_colors(np.clip(np.maximum(heat, embers), 0.0, 1.0)) * self.gain[:, None]

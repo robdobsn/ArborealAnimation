@@ -647,9 +647,7 @@ def main() -> int:
     }
     warned_unused: set[str] = set()
 
-    animation_extras: dict[str, dict[str, float]] = {
-        "rain_fall": {"direction_sign": direction_sign},
-    }
+    animation_extras: dict[str, dict[str, float]] = {}
 
     def format_param(name: str, value: float) -> str:
         value = float(value)

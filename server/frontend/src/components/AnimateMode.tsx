@@ -115,6 +115,20 @@ export default function AnimateMode({ settings, onChange }: Props) {
       );
     }
 
+    if (def.param_type === 'text') {
+      return (
+        <Form.Group key={def.name} className="mb-3">
+          <Form.Label className="fw-semibold">{def.label}</Form.Label>
+          <Form.Control
+            type="text"
+            value={String(getParamValue(def) ?? '')}
+            onChange={(e) => handleParamChange(def.name, e.target.value)}
+            title={def.description || def.label}
+          />
+        </Form.Group>
+      );
+    }
+
     // float or int slider
     const val = Number(getParamValue(def));
     const min = def.min_val ?? 0;

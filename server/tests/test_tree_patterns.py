@@ -1,4 +1,4 @@
-"""Tests for the tree geometry and the patterns built on it (blaze, grow, drips, twinkle)."""
+"""Tests for the tree geometry and the patterns built on it."""
 
 from __future__ import annotations
 
@@ -43,7 +43,16 @@ def test_geometry_follows_the_tree() -> None:
     assert (tree.evenness(0.0) == 1.0).all()
 
 
-@pytest.mark.parametrize("name", ["blaze", "grow", "drips", "twinkle"])
+TREE_PATTERNS = ["blaze", "grow", "drips", "twinkle", "flame_jets", "fireworks", "ring_burst", "catherine_wheel", "message"]
+
+
+def test_old_patterns_are_gone_and_new_ones_registered() -> None:
+    names = set(AnimationRegistry.names())
+    assert set(TREE_PATTERNS) <= names
+    assert not names & {"fire", "fountain", "rain_fall", "rain_drops"}
+
+
+@pytest.mark.parametrize("name", TREE_PATTERNS)
 def test_pattern_output_is_valid(name: str) -> None:
     positions, indices = _tree()
     anim = AnimationRegistry.create(name, positions, indices)
@@ -54,7 +63,7 @@ def test_pattern_output_is_valid(name: str) -> None:
         assert np.isfinite(rgb).all() and rgb.min() >= 0.0 and rgb.max() <= 1.0
         seen |= rgb.max(axis=1) > 0.02
     # A drip hops between LEDs up to a neighbour's reach apart, so it misses some out on the crowded trunk.
-    assert seen.mean() > (0.2 if name == "drips" else 0.5)
+    assert seen.mean() > (0.5 if name in ("blaze", "grow", "twinkle", "catherine_wheel") else 0.2)
 
 
 def test_grow_reaches_leds_in_order_of_distance_along_the_tree() -> None:
@@ -97,3 +106,29 @@ def test_twinkle_spreads_sparkles_through_space_not_per_led() -> None:
         previous = anim.energy.copy()
     # A branch LED (few neighbours) sparkles more than twice as often as a trunk LED (many).
     assert sparkles[BRANCHES].mean() > 2 * sparkles[TRUNK].mean()
+
+
+def test_ring_climbs_faster_and_faster() -> None:
+    positions, indices = _tree()
+    anim = AnimationRegistry.create("ring_burst", positions, indices, climb_s=4.0, seed=1)
+    heights = [anim.ring_height(t) for t in (1.0, 2.0, 3.0, 4.0)]
+    steps = np.diff([0.0] + heights)
+    assert (np.diff(steps) > 0).all() and heights[-1] == pytest.approx(anim.burst_height)
+    # While climbing, only LEDs near the ring's height are lit.
+    lit = anim.update(3.0, DT).max(axis=1) > 0.05
+    assert lit.any() and np.abs(anim.tree.height[lit] - anim.ring_height(3.0)).max() < 600
+
+
+def test_flat_message_scrolls_right_to_left_and_differs_by_text() -> None:
+    positions, indices = _tree()
+    a = AnimationRegistry.create("message", positions, indices, text="I", wrap=0, facing_deg=0.0, speed_mm_s=500.0)
+    east = positions[:, 0]                                  # "right" for a viewer standing south
+    centres = []
+    for step in range(0, 60, 10):
+        lit = a.update(step * DT, DT).max(axis=1) > 0.3
+        if lit.sum() >= 3:
+            centres.append(east[lit].mean())
+    assert len(centres) >= 3 and centres[-1] < centres[0]   # the letter drifts to the viewer's left
+    b = AnimationRegistry.create("message", positions, indices, text="HAPPY XMAS", wrap=1)
+    assert b.update(0.0, DT).max() > 0.3
+    assert AnimationRegistry.create("message", positions, indices, text="").update(0.0, DT).max() == 0.0

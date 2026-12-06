@@ -36,8 +36,8 @@ export interface AnimateSettings {
 export interface ParamDef {
   name: string;
   label: string;
-  param_type: 'float' | 'int' | 'color';
-  default: number | [number, number, number];
+  param_type: 'float' | 'int' | 'color' | 'text';
+  default: number | [number, number, number] | string;
   min_val: number | null;
   max_val: number | null;
   step: number | null;

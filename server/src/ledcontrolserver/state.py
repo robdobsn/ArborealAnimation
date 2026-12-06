@@ -112,7 +112,7 @@ _DEFAULT_LED_POSITIONS_PATH = str(project.led_positions_path())
 class AnimateSettings(BaseModel):
     """Settings for the animation mode (drives TreeLightScan simulation animations)."""
 
-    animation_name: str = "rain_fall"
+    animation_name: str = "twinkle"
     # 4-element list: number of LEDs on each Art-Net strip.
     # Defaults to saved_strip_led_counts at startup; can be overridden via the API.
     strip_counts: list[int] = Field(default_factory=lambda: list(DEFAULT_STRIP_LED_COUNTS))

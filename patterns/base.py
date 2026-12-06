@@ -16,8 +16,8 @@ class ParamDef:
 
     name: str
     label: str
-    param_type: str  # "float", "int", "color"
-    default: Any  # float, int, or [int, int, int] for color
+    param_type: str  # "float", "int", "color", "text"
+    default: Any  # float, int, [int, int, int] for color, or str for text
     min_val: float | None = None
     max_val: float | None = None
     step: float | None = None
@@ -71,3 +71,9 @@ def color_param(value: Any, default: Iterable[float]) -> np.ndarray:
     if not (isinstance(value, (list, tuple)) and len(value) == 3):
         value = default
     return np.clip(np.array(list(value), dtype=np.float32) / 255.0, 0.0, 1.0)
+
+
+def hue_color(hue: float, whiteness: float = 0.0) -> np.ndarray:
+    """A fully bright colour of the given hue (0-1, red-yellow-green-cyan-blue-magenta-red), mixed towards white."""
+    rgb = np.clip(np.abs(((hue + np.array([0.0, 2.0 / 3.0, 1.0 / 3.0])) % 1.0) * 6.0 - 3.0) - 1.0, 0.0, 1.0)
+    return (rgb + (1.0 - rgb) * whiteness).astype(np.float32)

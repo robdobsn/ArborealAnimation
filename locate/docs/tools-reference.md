@@ -76,9 +76,9 @@ Visualize LED positions by projecting 3D coordinates back onto video frames. Run
 
 ```powershell
 cd locate
-uv run python ../simulator/app.py <project> [--animation rain_fall]
+uv run python ../simulator/app.py <project> [--animation blaze]
 ```
 
 ## Animation Patterns
 
-Animation patterns live in `patterns/` at the repository root (not inside `locate/`). They are loaded by the server and simulator. Available patterns: `fire`, `flame_jets`, `fountain`, `rain_fall`, `simple_flash`.
+Animation patterns live in `patterns/` at the repository root (not inside `locate/`). They are loaded by the server and simulator. They are listed in `simulator/README.md`.

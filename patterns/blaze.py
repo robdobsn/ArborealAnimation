@@ -10,6 +10,15 @@ from .factory import AnimationRegistry
 from .tree_geometry import ValueNoise
 
 
+def fire_colors(heat: np.ndarray) -> np.ndarray:
+    """Colour of fire at each heat 0-1: black, red, orange, yellow, near white."""
+    return np.column_stack([
+        np.clip(heat * 2.5, 0.0, 1.0),
+        np.clip(heat * 2.5 - 0.9, 0.0, 1.0) * 0.85,
+        np.clip(heat * 2.5 - 1.9, 0.0, 1.0) * 0.5,
+    ]).astype(np.float32)
+
+
 @dataclass(frozen=True)
 class _BlazeMetadata(AnimationMetadata):
     pass
@@ -75,11 +84,4 @@ class BlazeAnimation(Animation):
         return np.clip(body * (0.15 + 1.3 * flicker) + 0.25 * body * body, 0.0, 1.0)
 
     def update(self, elapsed: float, dt: float) -> np.ndarray:  # type: ignore[override]
-        heat = self.heat(elapsed)
-        # Black -> red -> orange -> yellow -> near white.
-        rgb = np.column_stack([
-            np.clip(heat * 2.5, 0.0, 1.0),
-            np.clip(heat * 2.5 - 0.9, 0.0, 1.0) * 0.85,
-            np.clip(heat * 2.5 - 1.9, 0.0, 1.0) * 0.5,
-        ])
-        return (rgb * self.gain[:, None]).astype(np.float32)
+        return (fire_colors(self.heat(elapsed)) * self.gain[:, None]).astype(np.float32)

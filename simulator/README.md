@@ -44,11 +44,18 @@ uv run python simulator/app.py <project> --list-animations
 ```
 
 Current animations:
-- **simple_flash** — All LEDs flash on/off at a specified rate
-- **rain_fall** — Rain-drop effect falling down the tree
-- **fire** — Flickering fire effect
-- **flame_jets** — Bursts of flame shooting upwards
-- **fountain** — Upward spray of light that falls back down
+- **blaze** - fire rising through the tree as one coherent field
+- **flame_jets** - jets of flame shoot up the tree, die away and go again
+- **fireworks** - rockets climb the tree and burst into shells of sparks
+- **ring_burst** - a ring accelerates up the tree and bursts into falling fragments
+- **catherine_wheel** - arms of sparks spin round the trunk
+- **message** - a message in big letters scrolling round the tree
+- **drips** - rain: drips of light running down the branches and trunk
+- **grow** - light grows from the roots to the branch tips, then drains back
+- **twinkle** - sparkles spread evenly through the tree
+- **flames** - a fire video projected onto the tree
+- **wipe** - a plane of light sweeping through the tree, for checking the LED map
+- **simple_flash** - all LEDs flash on and off
 
 ## Animation Controls
 
@@ -65,15 +72,6 @@ While the simulator is running:
 uv run python simulator/app.py <project> --video 1 --animation simple_flash --rate-hz 2.0
 ```
 - `--rate-hz`: Flash rate in Hz (default: 1.0)
-
-### Rain Fall
-```bash
-uv run python simulator/app.py <project> --video 1 --animation rain_fall \
-  --fall-speed-mm-s 1000 --tail-length-mm 400 --rain-intensity 0.8
-```
-- `--fall-speed-mm-s`: Speed of rain drops in mm/second (default: 750.0)
-- `--tail-length-mm`: Length of the rain tail in mm (default: 300.0)
-- `--rain-intensity`: Peak brightness 0.0–1.0 (default: 1.0)
 
 ## Art-Net Output
 
@@ -100,7 +98,8 @@ uv run python simulator/app.py <project> --video 1 --artnet-ip 192.168.1.50 --st
 Animation plugins live in the `patterns/` directory at the repository root. See the existing files for examples:
 - `base.py` — Base animation class
 - `simple_flash.py` — Simple on/off flash
-- `rain_fall.py` — Spatial animation with physics
+- `blaze.py` — A field in space sampled at the LEDs
+- `drips.py` — Movement from LED to LED along the tree (see `tree_geometry.py`)
 - `fire.py` — Procedural fire effect
 
 To create a new animation:

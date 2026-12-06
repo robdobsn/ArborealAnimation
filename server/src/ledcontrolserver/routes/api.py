@@ -8,11 +8,17 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 from fastapi import APIRouter
 
-from ..state import state, state_changed, Mode, Pattern, FindSettings, SimpleLocateSettings, ParallelLocateSettings, AnimateSettings, save_strip_led_counts, save_locate_intensities, save_animate_settings
+from ..state import state, state_changed, Mode, Pattern, FindSettings, SimpleLocateSettings, ParallelLocateSettings, AnimateSettings, save_strip_led_counts, save_locate_intensities, save_animate_settings, save_run_state
 from ..artnet import discover_artnet_devices
 from .. import project
 
 router = APIRouter(prefix="/api")
+
+
+def _state_changed() -> None:
+    """Wake the sender loop and remember the controller address, mode and sending flag."""
+    save_run_state(state)
+    state_changed.set()
 
 
 # ---------------------------------------------------------------------------
@@ -105,21 +111,21 @@ async def get_status() -> StatusResponse:
 @router.put("/config")
 async def put_config(body: ConfigRequest) -> dict:
     state.teensy_ip = body.teensy_ip
-    state_changed.set()
+    _state_changed()
     return {"ok": True}
 
 
 @router.put("/strip")
 async def put_strip(body: StripRequest) -> dict:
     state.active_strip = body.strip
-    state_changed.set()
+    _state_changed()
     return {"ok": True}
 
 
 @router.put("/mode")
 async def put_mode(body: ModeRequest) -> dict:
     state.mode = body.mode
-    state_changed.set()
+    _state_changed()
     return {"ok": True}
 
 
@@ -135,7 +141,7 @@ async def put_find(body: FindRequest) -> dict:
         state.find.color = body.color
     # Auto-start sending when find settings are updated
     state.sending = True
-    state_changed.set()
+    _state_changed()
     return {"ok": True}
 
 
@@ -156,7 +162,7 @@ async def put_simple_locate(body: SimpleLocateRequest) -> dict:
         state.simple_locate.led_intensity = body.led_intensity
     # Auto-start sending when settings are updated
     state.sending = True
-    state_changed.set()
+    _state_changed()
     return {"ok": True}
 
 
@@ -177,14 +183,14 @@ async def put_parallel_locate(body: ParallelLocateRequest) -> dict:
         state.parallel_locate.color = body.color
     # Auto-start sending when settings are updated
     state.sending = True
-    state_changed.set()
+    _state_changed()
     return {"ok": True}
 
 
 @router.put("/stop")
 async def put_stop() -> dict:
     state.sending = False
-    state_changed.set()
+    _state_changed()
     return {"ok": True}
 
 
@@ -214,7 +220,7 @@ async def put_save_locate_intensities() -> dict:
 @router.put("/start")
 async def put_start() -> dict:
     state.sending = True
-    state_changed.set()
+    _state_changed()
     return {"ok": True}
 
 
@@ -295,7 +301,7 @@ async def put_animate(body: AnimateRequest) -> dict:
     save_animate_settings(state.animate)
     state.mode = Mode.ANIMATE
     state.sending = True
-    state_changed.set()
+    _state_changed()
     return {"ok": True}
 
 

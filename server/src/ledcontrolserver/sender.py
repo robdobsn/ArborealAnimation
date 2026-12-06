@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections import deque
 
 from .artnet import ArtNetSender
 from .modes import FindMode, SequentialLocateMode, ParallelLocateMode, ClearMode
@@ -44,6 +45,7 @@ log = logging.getLogger(__name__)
 # Tuning constants
 # ---------------------------------------------------------------------------
 FRAME_INTERVAL = 0.1  # 100 ms → ~10 FPS
+FPS_WINDOW_S = 5.0    # frame rate is reported as an average over this long
 
 
 class ArtNetSenderLoop:
@@ -71,6 +73,10 @@ class ArtNetSenderLoop:
         # Frame timing diagnostics
         self._frame_count: int = 0
         self._diag_total_ms: float = 0.0
+        self._frame_times: deque[float] = deque(maxlen=1000)
+        # The most recent failure in the loop, and when (time.time()); empty if none.
+        self.last_error: str = ""
+        self.last_error_time: float = 0.0
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -94,6 +100,12 @@ class ArtNetSenderLoop:
             self.artnet.send_all_black()
         except Exception:
             pass
+
+    def frames_per_second(self) -> float:
+        """Frames sent to the controller per second, averaged over the last few seconds."""
+        now = time.monotonic()
+        recent = sum(1 for t in self._frame_times if now - t <= FPS_WINDOW_S)
+        return recent / FPS_WINDOW_S
 
     # ------------------------------------------------------------------
     # Main loop
@@ -119,8 +131,10 @@ class ArtNetSenderLoop:
 
             except asyncio.CancelledError:
                 raise
-            except Exception:
+            except Exception as exc:
                 log.exception("Sender loop error")
+                self.last_error = f"{type(exc).__name__}: {exc}"
+                self.last_error_time = time.time()
 
             state_changed.clear()
             try:
@@ -176,6 +190,7 @@ class ArtNetSenderLoop:
         elapsed_ms = (time.monotonic() - t0) * 1000
         self._diag_total_ms += elapsed_ms
         self._frame_count += 1
+        self._frame_times.append(time.monotonic())
 
     async def _send_simulation_only_frame(self) -> None:
         """Generate a frame for WebSocket simulation clients without sending Art-Net."""

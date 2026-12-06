@@ -182,6 +182,42 @@ class AppState(BaseModel):
     saved_strip_led_counts: list[int] = Field(default_factory=lambda: list(DEFAULT_STRIP_LED_COUNTS))
 
 
+def load_run_state() -> dict:
+    """What the server was doing when it last ran: controller address, mode and whether it was sending.
+
+    Only a running animation is resumed.  A find or locate sequence left running
+    is not something to start again unattended, so those come back stopped.
+    """
+    try:
+        data = json.loads(project.run_state_path().read_text())
+    except (FileNotFoundError, json.JSONDecodeError, ValueError, OSError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    restored: dict = {}
+    if isinstance(data.get("teensy_ip"), str):
+        restored["teensy_ip"] = data["teensy_ip"]
+    if data.get("mode") == Mode.ANIMATE.value and data.get("sending") is True:
+        restored["mode"] = Mode.ANIMATE
+        restored["sending"] = True
+    return restored
+
+
+_last_saved_run_state: dict | None = None
+
+
+def save_run_state(st: AppState) -> None:
+    """Persist the controller address, mode and sending flag, if they have changed."""
+    global _last_saved_run_state
+    current = {"teensy_ip": st.teensy_ip, "mode": st.mode.value, "sending": st.sending}
+    if current == _last_saved_run_state:
+        return
+    path = project.run_state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(current, indent=1))
+    _last_saved_run_state = current
+
+
 # Singleton state — load persisted values at startup
 _saved = load_strip_led_counts()
 _sync_int, _led_int, _find_int = load_locate_intensities()
@@ -195,6 +231,7 @@ state = AppState(
     ),
     parallel_locate=ParallelLocateSettings(strip_led_counts=list(_saved)),
     animate=_initial_animate_settings(_saved),
+    **load_run_state(),
 )
 
 # Event signalled whenever state changes, so the sender loop wakes immediately

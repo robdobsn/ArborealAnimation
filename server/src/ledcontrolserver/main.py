@@ -55,6 +55,22 @@ async def get_led_positions() -> dict:
     return data
 
 
+@app.get("/api/health")
+async def get_health() -> dict:
+    """What the server is doing, for monitoring."""
+    return {
+        "ok": True,
+        "project": project.get_project_name(),
+        "teensy_ip": state.teensy_ip,
+        "mode": state.mode.value,
+        "sending": state.sending,
+        "now_playing": state.animate.now_playing if state.sending and state.mode.value == "animate" else "",
+        "frames_per_second": round(sender_loop.frames_per_second(), 1) if sender_loop else 0.0,
+        "last_error": sender_loop.last_error if sender_loop else "",
+        "last_error_time": sender_loop.last_error_time if sender_loop else 0.0,
+    }
+
+
 @app.websocket("/ws/simulation")
 async def simulation_ws(ws: WebSocket) -> None:
     """Stream LED frame data to the 3D simulation viewer."""
@@ -95,28 +111,9 @@ if STATIC_DIR.is_dir():
 
 
 def run() -> None:
-    """Entry point for the ``ledcontrolserver`` console script."""
-    import argparse  # noqa: PLC0415
-    import os  # noqa: PLC0415
-
-    parser = argparse.ArgumentParser(description="LED Control Server")
-    parser.add_argument(
-        "--project",
-        default=None,
-        help="Project name (folder under projects/). "
-             "Defaults to the value in config.yaml.",
-    )
-    args = parser.parse_args()
-
-    if args.project:
-        os.environ["ARBOREALANIMATION_PROJECT"] = args.project
-
-    uvicorn.run(
-        "ledcontrolserver.main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=True,
-    )
+    """Start the server (see :mod:`ledcontrolserver.cli`)."""
+    from .cli import run as cli_run  # noqa: PLC0415
+    cli_run()
 
 
 if __name__ == "__main__":

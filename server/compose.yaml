@@ -1,0 +1,23 @@
+services:
+  arborealanimation:
+    image: robdobsn/arborealanimation
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    container_name: arborealanimation
+    # Files the server writes (settings, run state) belong to the login user, so maps can be copied in with scp.
+    user: "1000:1000"
+    environment:
+      - TZ=Europe/London
+      - ARBOREALANIMATION_PROJECT=tree
+      - ARBOREALANIMATION_PORT=8000
+    volumes:
+      # The tree's map, strip counts and saved settings live outside the image.
+      - /srv/arborealanimation/projects/tree:/app/projects/tree
+    restart: unless-stopped
+    # Art-Net is UDP to the controller and discovery is a LAN broadcast.
+    network_mode: host
+    logging:
+      options:
+        max-size: "20m"
+        max-file: "3"

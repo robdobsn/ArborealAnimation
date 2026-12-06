@@ -1,0 +1,12 @@
+# The server image needs only server/, patterns/ and config.yaml.
+*
+!config.yaml
+!patterns
+!server
+**/__pycache__
+**/node_modules
+**/.venv
+server/static
+server/tests
+server/docs
+server/uv.lock

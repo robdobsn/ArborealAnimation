@@ -59,6 +59,14 @@ function App() {
     }
   }, [status?.teensy_ip, ip]);
 
+  // A browser that has no saved IP takes the one the server remembers
+  useEffect(() => {
+    if (status?.teensy_ip && !ip && !ipDirty) {
+      setIp(status.teensy_ip);
+      localStorage.setItem(LS_IP_KEY, status.teensy_ip);
+    }
+  }, [status?.teensy_ip, ip, ipDirty]);
+
   const handleIpSubmit = useCallback(() => {
     localStorage.setItem(LS_IP_KEY, ip);
     api.setConfig(ip);

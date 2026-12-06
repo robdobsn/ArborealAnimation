@@ -79,6 +79,10 @@ def animate_settings_path() -> Path:
     return _project_dir / "animate_settings.json"
 
 
+def run_state_path() -> Path:
+    return _project_dir / "run_state.json"
+
+
 def strip_led_counts_path() -> Path:
     return _project_dir / "strip_led_counts.json"
 

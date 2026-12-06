@@ -1,7 +1,7 @@
 """
 Animate mode — runs TreeLightScan simulation animations and outputs them via Art-Net.
 
-Animations (rain, fire, fountain, etc.) are loaded from the bundled
+Animations (fire, fireworks, snow, etc.) are loaded from the bundled
 ``animations`` package — the same plug-ins used by the TreeLightScan
 simulator.  A ``led_positions.csv`` file (led_index, x_mm, y_mm, z_mm
 columns) is required to give each LED a 3-D position for space-aware
@@ -15,6 +15,8 @@ Configure via the ``/api/animate`` endpoint:
   - ``animation_name`` — name registered in :class:`AnimationRegistry`
   - ``strip_counts``   — LEDs per Art-Net strip, list of 4 ints
   - ``led_positions_path`` — absolute path to a ``led_positions.csv`` file
+  - ``playlist_enabled``, ``playlist``, ``playlist_seconds``, ``playlist_shuffle``
+    — play a list of animations in turn, fading between them
 """
 
 from __future__ import annotations
@@ -36,9 +38,24 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
+# Animations left out of a playlist unless they are listed by name: they are tools, not shows.
+PLAYLIST_SKIPPED = ("wipe", "simple_flash")
+# Each playlist item fades up from black over this long, and back down at its end.
+PLAYLIST_FADE_S = 1.0
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def playlist_names(playlist: list[str]) -> list[str]:
+    """The animations a playlist will play: the listed ones that exist, or all the show animations if none are listed."""
+    from ..animations import AnimationRegistry  # noqa: PLC0415
+
+    registered = list(AnimationRegistry.names())
+    chosen = [name for name in playlist if name in registered]
+    return chosen or [n for n in registered if n not in PLAYLIST_SKIPPED and not n.startswith("_")]
+
 
 def _load_led_map(path: str) -> LedMap | None:
     """Load the LED map from ``path``.  Returns *None* if it cannot be loaded."""
@@ -98,9 +115,45 @@ class AnimateMode(PatternMode):
         self._led_map: LedMap | None = None
         self._cached_path: str = ""
         self._last_rgb: np.ndarray | None = None
+        self._playlist_key: tuple = ()
+        self._playlist_order: list[str] = []
+        self._playlist_index = 0
+        self._playlist_started = 0.0
+        self._playlist_skip = 0
+
+    def _playlist_step(self, anim, now: float) -> tuple[str, float]:
+        """The playlist animation to play at time *now*, and its brightness (0-1) for the fades."""
+        import random  # noqa: PLC0415
+
+        names = playlist_names(anim.playlist)
+        key = (tuple(names), anim.playlist_shuffle)
+        if key != self._playlist_key:
+            self._playlist_key = key
+            self._playlist_order = random.sample(names, len(names)) if anim.playlist_shuffle else list(names)
+            self._playlist_index = 0
+            self._playlist_started = now
+            self._playlist_skip = anim.playlist_skip
+        if not self._playlist_order:
+            return anim.animation_name, 1.0
+        played = now - self._playlist_started
+        if played >= anim.playlist_seconds or anim.playlist_skip != self._playlist_skip:
+            self._playlist_skip = anim.playlist_skip
+            last = self._playlist_order[self._playlist_index]
+            self._playlist_index += 1
+            if self._playlist_index >= len(self._playlist_order):
+                self._playlist_index = 0
+                if anim.playlist_shuffle and len(names) > 1:
+                    self._playlist_order = random.sample(names, len(names))
+                    if self._playlist_order[0] == last:      # don't play the same one twice running
+                        self._playlist_order.append(self._playlist_order.pop(0))
+            self._playlist_started = now
+            played = 0.0
+        fade = min(1.0, played / PLAYLIST_FADE_S, (anim.playlist_seconds - played) / PLAYLIST_FADE_S)
+        return self._playlist_order[self._playlist_index], max(0.0, fade)
 
     def reset(self) -> None:
         super().reset()
+        self._playlist_key = ()
         self._animation = None
         self._last_key = ()
         self._elapsed = 0.0
@@ -116,9 +169,16 @@ class AnimateMode(PatternMode):
         from ..animations import AnimationRegistry, to_dense  # noqa: PLC0415
 
         anim = state.animate
-        anim_params = anim.animation_params.get(anim.animation_name, {})
+        now = time.monotonic()
+        if anim.playlist_enabled:
+            name, fade = self._playlist_step(anim, now)
+        else:
+            name, fade = anim.animation_name, 1.0
+            self._playlist_key = ()        # so the playlist starts from the top when next enabled
+        anim.now_playing = name
+        anim_params = anim.animation_params.get(name, {})
         current_key = (
-            anim.animation_name, anim.led_positions_path, tuple(anim.strip_counts),
+            name, anim.led_positions_path, tuple(anim.strip_counts),
             tuple(sorted(anim_params.items())),
         )
 
@@ -137,12 +197,12 @@ class AnimateMode(PatternMode):
         if current_key != self._last_key:
             try:
                 self._animation = AnimationRegistry.create(
-                    anim.animation_name, led_map.positions, led_map.indices, **anim_params
+                    name, led_map.positions, led_map.indices, **anim_params
                 )
                 log.info("Initialised animation '%s' for %d LEDs (params=%s)",
-                         anim.animation_name, len(led_map), anim_params)
+                         name, len(led_map), anim_params)
             except Exception as exc:
-                log.warning("Failed to create animation '%s': %s", anim.animation_name, exc)
+                log.warning("Failed to create animation '%s': %s", name, exc)
                 self._animation = None  # don't keep running the previous animation
                 self._last_key = current_key
                 return None
@@ -158,7 +218,6 @@ class AnimateMode(PatternMode):
             return None  # creation failed for the current settings
 
         # Advance the clock, scaled by user-controlled speed factor.
-        now = time.monotonic()
         raw_dt = (now - self._last_time) if self._last_time is not None else 0.0
         self._last_time = now
         dt = raw_dt * anim.speed_factor
@@ -168,7 +227,7 @@ class AnimateMode(PatternMode):
         try:
             output = self._animation.update(self._elapsed, dt)
         except Exception as exc:
-            log.warning("Animation '%s' update error: %s", anim.animation_name, exc)
+            log.warning("Animation '%s' update error: %s", name, exc)
             return None
 
         # Normalise to (N, 3) RGB float.
@@ -179,16 +238,16 @@ class AnimateMode(PatternMode):
 
         if len(rgb) != len(led_map):
             log.warning("Animation '%s' returned %d rows for %d mapped LEDs",
-                        anim.animation_name, len(rgb), len(led_map))
+                        name, len(rgb), len(led_map))
             return None
 
         # The animation output has one row per map row; move each row to its
         # real LED index.  LEDs with no position stay black.
         rgb = to_dense(rgb, led_map.indices, sum(anim.strip_counts))
 
-        # Apply global max intensity cap
-        if anim.max_intensity < 1.0:
-            rgb = rgb * anim.max_intensity
+        # Apply global max intensity cap, and the playlist's fade between animations
+        if anim.max_intensity * fade < 1.0:
+            rgb = rgb * (anim.max_intensity * fade)
 
         self._last_rgb = rgb
         return _rgb_to_universes(rgb, anim.strip_counts)

@@ -31,6 +31,11 @@ export interface AnimateSettings {
   speed_factor: number;
   max_intensity: number;
   animation_params: Record<string, Record<string, any>>;
+  playlist_enabled: boolean;
+  playlist: string[];
+  playlist_seconds: number;
+  playlist_shuffle: boolean;
+  now_playing: string;
 }
 
 export interface ParamDef {

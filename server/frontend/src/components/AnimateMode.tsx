@@ -68,6 +68,22 @@ export default function AnimateMode({ settings, onChange }: Props) {
       .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
       .join(' ');
 
+  /* ---- Playlist helpers ---- */
+
+  // Tools rather than shows: left out of the playlist unless ticked.
+  const utilityAnimations = ['wipe', 'simple_flash'];
+  const playlistOn = settings.playlist_enabled ?? false;
+  // An empty playlist means "every show animation".
+  const playlistNames: string[] =
+    (settings.playlist ?? []).length > 0
+      ? settings.playlist
+      : animations.filter((n) => !utilityAnimations.includes(n));
+
+  const togglePlaylistItem = (name: string, include: boolean) => {
+    const next = animations.filter((n) => (n === name ? include : playlistNames.includes(n)));
+    onChange({ playlist: next });
+  };
+
   /* ---- Per-animation param helpers ---- */
 
   const currentParams: Record<string, any> =
@@ -168,9 +184,68 @@ export default function AnimateMode({ settings, onChange }: Props) {
     <Card className="mb-3">
       <Card.Header className="fw-semibold">Animate Mode</Card.Header>
       <Card.Body>
+        {/* Playlist */}
+        <Form.Check
+          type="switch"
+          id="playlist-enabled"
+          className="mb-2 fw-semibold"
+          label="Playlist: play animations in turn"
+          checked={playlistOn}
+          onChange={(e) => onChange({ playlist_enabled: e.target.checked })}
+        />
+        {playlistOn && (
+          <div className="mb-3 p-2 border rounded">
+            <div className="d-flex align-items-center justify-content-between mb-2">
+              <span>
+                Now playing: <strong>{settings.now_playing ? formatLabel(settings.now_playing) : '…'}</strong>
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-primary"
+                onClick={() => api.updateAnimate({ playlist_next: true })}
+              >
+                Next
+              </button>
+            </div>
+            <Form.Label className="fw-semibold">
+              Each plays for: {Math.round(settings.playlist_seconds ?? 60)} s
+            </Form.Label>
+            <Form.Range
+              min={10}
+              max={600}
+              step={5}
+              value={settings.playlist_seconds ?? 60}
+              onChange={(e) => onChange({ playlist_seconds: parseFloat(e.target.value) })}
+            />
+            <Form.Check
+              type="switch"
+              id="playlist-shuffle"
+              className="mb-2"
+              label="Shuffle"
+              checked={settings.playlist_shuffle ?? false}
+              onChange={(e) => onChange({ playlist_shuffle: e.target.checked })}
+            />
+            <div className="d-flex flex-wrap gap-3">
+              {animations.map((name) => (
+                <Form.Check
+                  key={name}
+                  type="checkbox"
+                  id={`playlist-${name}`}
+                  label={formatLabel(name)}
+                  checked={playlistNames.includes(name)}
+                  onChange={(e) => togglePlaylistItem(name, e.target.checked)}
+                />
+              ))}
+            </div>
+            <Form.Text className="text-muted">
+              Each animation plays with its own settings; choose one below to adjust them.
+            </Form.Text>
+          </div>
+        )}
+
         {/* Animation selector */}
         <Form.Group className="mb-3">
-          <Form.Label className="fw-semibold">Animation Pattern</Form.Label>
+          <Form.Label className="fw-semibold">{playlistOn ? 'Adjust Settings For' : 'Animation Pattern'}</Form.Label>
           {loading ? (
             <div className="d-flex align-items-center gap-2">
               <Spinner animation="border" size="sm" />

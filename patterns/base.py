@@ -73,7 +73,11 @@ def color_param(value: Any, default: Iterable[float]) -> np.ndarray:
     return np.clip(np.array(list(value), dtype=np.float32) / 255.0, 0.0, 1.0)
 
 
-def hue_color(hue: float, whiteness: float = 0.0) -> np.ndarray:
-    """A fully bright colour of the given hue (0-1, red-yellow-green-cyan-blue-magenta-red), mixed towards white."""
-    rgb = np.clip(np.abs(((hue + np.array([0.0, 2.0 / 3.0, 1.0 / 3.0])) % 1.0) * 6.0 - 3.0) - 1.0, 0.0, 1.0)
+def hue_color(hue: Any, whiteness: float = 0.0) -> np.ndarray:
+    """A fully bright colour of the given hue (0-1, red-yellow-green-cyan-blue-magenta-red), mixed towards white.
+
+    *hue* may be one number, giving ``(3,)``, or an array of N, giving ``(N, 3)``.
+    """
+    h = np.asarray(hue, dtype=np.float32)[..., None]
+    rgb = np.clip(np.abs(((h + np.array([0.0, 2.0 / 3.0, 1.0 / 3.0], dtype=np.float32)) % 1.0) * 6.0 - 3.0) - 1.0, 0.0, 1.0)
     return (rgb + (1.0 - rgb) * whiteness).astype(np.float32)

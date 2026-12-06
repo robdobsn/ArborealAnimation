@@ -50,6 +50,13 @@ Current animations:
 - **ring_burst** - a ring accelerates up the tree and bursts into falling fragments
 - **catherine_wheel** - arms of sparks spin round the trunk
 - **message** - a message in big letters scrolling round the tree
+- **aurora** - curtains of green and violet light drifting slowly through the tree
+- **snow** - soft snowflakes drifting down through the tree
+- **spiral** - candy-cane stripes winding up the tree like a barber's pole
+- **lightning** - lightning forks down the branches and trunk; the tree flashes
+- **rainbow** - rainbow colours flowing from the roots out along every branch
+- **fireflies** - fireflies wandering through a dark tree
+- **baubles** - glowing baubles hung evenly over a dim green tree
 - **drips** - rain: drips of light running down the branches and trunk
 - **grow** - light grows from the roots to the branch tips, then drains back
 - **twinkle** - sparkles spread evenly through the tree

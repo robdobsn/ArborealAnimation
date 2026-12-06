@@ -75,6 +75,10 @@ def get_root_dir() -> Path:
     return _ROOT_DIR
 
 
+def animate_settings_path() -> Path:
+    return _project_dir / "animate_settings.json"
+
+
 def strip_led_counts_path() -> Path:
     return _project_dir / "strip_led_counts.json"
 

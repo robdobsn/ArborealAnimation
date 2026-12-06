@@ -123,6 +123,11 @@ export async function updateAnimate(params: {
   speed_factor?: number;
   max_intensity?: number;
   animation_params?: Record<string, Record<string, any>>;
+  playlist_enabled?: boolean;
+  playlist?: string[];
+  playlist_seconds?: number;
+  playlist_shuffle?: boolean;
+  playlist_next?: boolean;
 }): Promise<void> {
   await fetch(`${BASE}/animate`, {
     method: 'PUT',

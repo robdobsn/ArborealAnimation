@@ -124,6 +124,47 @@ class AnimateSettings(BaseModel):
     max_intensity: float = Field(default=1.0, ge=0.0, le=1.0)
     # Per-animation parameter overrides: {animation_name: {param: value, ...}}
     animation_params: dict[str, dict[str, object]] = Field(default_factory=dict)
+    # Playlist: when enabled, animate mode plays the listed animations in turn
+    # (each with its own saved parameters) instead of ``animation_name``.
+    playlist_enabled: bool = False
+    # Animations in the playlist, in order.  Empty = every animation except the utility ones.
+    playlist: list[str] = Field(default_factory=list)
+    playlist_seconds: float = Field(default=60.0, ge=5.0, le=3600.0)
+    playlist_shuffle: bool = False
+    # Bumped to skip to the next animation in the playlist.
+    playlist_skip: int = 0
+    # The animation actually being played (set by animate mode; read-only for clients).
+    now_playing: str = ""
+
+
+# The animate settings that are remembered between runs of the server.
+_SAVED_ANIMATE_FIELDS = ("animation_name", "speed_factor", "max_intensity", "animation_params",
+                         "playlist_enabled", "playlist", "playlist_seconds", "playlist_shuffle")
+
+
+def load_animate_settings() -> dict:
+    """Saved animate settings from disk; empty if there are none or they cannot be read."""
+    try:
+        data = json.loads(project.animate_settings_path().read_text())
+    except (FileNotFoundError, json.JSONDecodeError, ValueError, OSError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: data[k] for k in _SAVED_ANIMATE_FIELDS if k in data}
+
+
+def save_animate_settings(settings: AnimateSettings) -> None:
+    """Persist the animation choice, per-animation parameters and playlist to disk."""
+    path = project.animate_settings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(settings.model_dump(include=set(_SAVED_ANIMATE_FIELDS)), indent=1))
+
+
+def _initial_animate_settings(strip_counts: list[int]) -> AnimateSettings:
+    try:
+        return AnimateSettings(strip_counts=list(strip_counts), **load_animate_settings())
+    except ValueError:       # a saved value no longer valid
+        return AnimateSettings(strip_counts=list(strip_counts))
 
 
 class AppState(BaseModel):
@@ -153,7 +194,7 @@ state = AppState(
         led_intensity=_led_int,
     ),
     parallel_locate=ParallelLocateSettings(strip_led_counts=list(_saved)),
-    animate=AnimateSettings(strip_counts=list(_saved)),
+    animate=_initial_animate_settings(_saved),
 )
 
 # Event signalled whenever state changes, so the sender loop wakes immediately

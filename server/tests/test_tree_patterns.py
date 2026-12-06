@@ -43,7 +43,8 @@ def test_geometry_follows_the_tree() -> None:
     assert (tree.evenness(0.0) == 1.0).all()
 
 
-TREE_PATTERNS = ["blaze", "grow", "drips", "twinkle", "flame_jets", "fireworks", "ring_burst", "catherine_wheel", "message"]
+TREE_PATTERNS = ["blaze", "grow", "drips", "twinkle", "flame_jets", "fireworks", "ring_burst", "catherine_wheel", "message",
+                 "aurora", "snow", "spiral", "lightning", "rainbow", "fireflies", "baubles"]
 
 
 def test_old_patterns_are_gone_and_new_ones_registered() -> None:
@@ -63,7 +64,7 @@ def test_pattern_output_is_valid(name: str) -> None:
         assert np.isfinite(rgb).all() and rgb.min() >= 0.0 and rgb.max() <= 1.0
         seen |= rgb.max(axis=1) > 0.02
     # A drip hops between LEDs up to a neighbour's reach apart, so it misses some out on the crowded trunk.
-    assert seen.mean() > (0.5 if name in ("blaze", "grow", "twinkle", "catherine_wheel") else 0.2)
+    assert seen.mean() > (0.5 if name in ("blaze", "grow", "twinkle", "catherine_wheel", "aurora", "spiral", "rainbow") else 0.2)
 
 
 def test_grow_reaches_leds_in_order_of_distance_along_the_tree() -> None:
@@ -132,3 +133,29 @@ def test_flat_message_scrolls_right_to_left_and_differs_by_text() -> None:
     b = AnimationRegistry.create("message", positions, indices, text="HAPPY XMAS", wrap=1)
     assert b.update(0.0, DT).max() > 0.3
     assert AnimationRegistry.create("message", positions, indices, text="").update(0.0, DT).max() == 0.0
+
+
+def test_lightning_runs_down_a_route_to_the_ground() -> None:
+    positions, indices = _tree()
+    anim = AnimationRegistry.create("lightning", positions, indices, rate_hz=0.0, cloud=0.0, flash=0.0, seed=2)
+    assert anim.update(0.0, DT).max() == 0.0
+    anim.strike()
+    lit = np.zeros(len(positions), dtype=bool)
+    for step in range(1, 12):
+        lit |= anim.update(step * DT, DT).max(axis=1) > 0.5
+    assert lit[TRUNK].sum() > 5 and lit[BRANCHES].sum() > 5          # a branch and the trunk below it
+    assert anim.tree.height[lit].min() < 300                         # all the way to the ground
+    for step in range(12, 80):
+        last = anim.update(step * DT, DT)
+    assert last.max() < 0.02                                         # and it dies away
+
+
+def test_baubles_are_spread_out_and_arrangement_is_repeatable() -> None:
+    positions, indices = _tree()
+    a = AnimationRegistry.create("baubles", positions, indices, count=12, tree_glow=0.0)
+    b = AnimationRegistry.create("baubles", positions, indices, count=12, tree_glow=0.0)
+    c = AnimationRegistry.create("baubles", positions, indices, count=12, tree_glow=0.0, arrangement=2)
+    assert np.array_equal(a.update(0.0, DT), b.update(0.0, DT))
+    assert not np.array_equal(a.update(0.0, DT), c.update(0.0, DT))
+    lit = a.update(0.0, DT).max(axis=1) > 0.3
+    assert lit[BRANCHES].sum() > lit[TRUNK].sum()                    # not bunched on the crowded trunk

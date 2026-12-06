@@ -8,7 +8,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 from fastapi import APIRouter
 
-from ..state import state, state_changed, Mode, Pattern, FindSettings, SimpleLocateSettings, ParallelLocateSettings, AnimateSettings, save_strip_led_counts, save_locate_intensities
+from ..state import state, state_changed, Mode, Pattern, FindSettings, SimpleLocateSettings, ParallelLocateSettings, AnimateSettings, save_strip_led_counts, save_locate_intensities, save_animate_settings
 from ..artnet import discover_artnet_devices
 from .. import project
 
@@ -59,6 +59,11 @@ class AnimateRequest(BaseModel):
     speed_factor: float | None = Field(default=None, ge=0.1, le=10.0)
     max_intensity: float | None = Field(default=None, ge=0.0, le=1.0)
     animation_params: dict[str, dict[str, object]] | None = None
+    playlist_enabled: bool | None = None
+    playlist: list[str] | None = None
+    playlist_seconds: float | None = Field(default=None, ge=5.0, le=3600.0)
+    playlist_shuffle: bool | None = None
+    playlist_next: bool | None = None    # true: skip to the next animation in the playlist
 
 
 class StripLedCountRequest(BaseModel):
@@ -277,6 +282,17 @@ async def put_animate(body: AnimateRequest) -> dict:
             existing = state.animate.animation_params.get(anim_name, {})
             existing.update(params)
             state.animate.animation_params[anim_name] = existing
+    if body.playlist_enabled is not None:
+        state.animate.playlist_enabled = body.playlist_enabled
+    if body.playlist is not None:
+        state.animate.playlist = body.playlist
+    if body.playlist_seconds is not None:
+        state.animate.playlist_seconds = body.playlist_seconds
+    if body.playlist_shuffle is not None:
+        state.animate.playlist_shuffle = body.playlist_shuffle
+    if body.playlist_next:
+        state.animate.playlist_skip += 1
+    save_animate_settings(state.animate)
     state.mode = Mode.ANIMATE
     state.sending = True
     state_changed.set()

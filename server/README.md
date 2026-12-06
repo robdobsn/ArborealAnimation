@@ -19,6 +19,15 @@ Open http://localhost:8000 in your browser, enter the Teensy IP address, and sta
 
 The `--host 0.0.0.0` flag binds the server to all network interfaces, so any device on your local network can reach it at `http://<your-machine-ip>:8000`. To find your machine's IP, run `ipconfig` (Windows) or `ip addr` (Linux/macOS) and look for the address on your LAN adapter (e.g. `192.168.1.x`).
 
+## Running unattended
+
+`uv run ledcontrolserver --project tree --no-reload` starts the server without
+auto-reload; `--port` (or `ARBOREALANIMATION_PORT`) changes the port. The server
+remembers the controller address and resumes a running animation when it starts.
+
+`Dockerfile`, `compose.yaml` and `rebuildAndRun.sh` here run it in Docker on the
+home server: see [devdocs/deploy-benbecula-plan.md](../devdocs/deploy-benbecula-plan.md).
+
 ## Development
 
 For frontend hot-reload development:

@@ -12,6 +12,7 @@ import SimpleLocateMode from './components/SimpleLocateMode';
 import ParallelLocateMode from './components/ParallelLocateMode';
 import AnimateMode from './components/AnimateMode';
 import SimulationView from './components/SimulationView';
+import ScheduleView from './components/ScheduleView';
 import { useSimulationStream } from './hooks/useSimulationStream';
 import * as api from './api';
 import type { FindSettings, SimpleLocateSettings, ParallelLocateSettings, AnimateSettings, Mode, ServerStatus } from './types';
@@ -19,7 +20,7 @@ import type { DiscoveredDevice } from './api';
 
 const LS_IP_KEY = 'teensy_ip';
 
-type ViewTab = 'controls' | '3d';
+type ViewTab = 'controls' | '3d' | 'schedule';
 
 function App() {
   const [status, setStatus] = useState<ServerStatus | null>(null);
@@ -293,6 +294,12 @@ function App() {
           >
             3D View
           </Button>
+          <Button
+            variant={activeView === 'schedule' ? 'primary' : 'outline-primary'}
+            onClick={() => setActiveView('schedule')}
+          >
+            Schedule
+          </Button>
         </ButtonGroup>
       </Container>
 
@@ -301,6 +308,13 @@ function App() {
         <div style={{ height: 'calc(100vh - 120px)', width: '100%' }}>
           <SimulationView data={simData} />
         </div>
+      )}
+
+      {/* Schedule and power */}
+      {activeView === 'schedule' && (
+        <Container>
+          <ScheduleView />
+        </Container>
       )}
 
       {/* Controls View */}

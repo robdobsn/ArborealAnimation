@@ -89,3 +89,36 @@ export const COLOR_PRESETS: ColorPreset[] = [
   { name: 'Cyan', color: [0, 255, 255], css: '#00ffff' },
   { name: 'Magenta', color: [255, 0, 255], css: '#ff00ff' },
 ];
+
+export type ScheduleTimeKind = 'clock' | 'dawn' | 'sunrise' | 'sunset' | 'dusk';
+
+/** One end of a schedule period: a clock time (HH:MM), or a sun event with an offset in minutes. */
+export interface ScheduleTime {
+  kind: ScheduleTimeKind;
+  clock: string;
+  offset_min: number;
+}
+
+export interface SchedulePeriod {
+  on: ScheduleTime;
+  off: ScheduleTime;
+  enabled: boolean;
+}
+
+export interface Schedule {
+  enabled: boolean;
+  periods: SchedulePeriod[];
+  latitude: number;
+  longitude: number;
+  /** Whether the tree was last turned on or off; null if neither yet. */
+  tree_on: boolean | null;
+  status: {
+    now: string;
+    wanted_on: boolean;
+    next_change: string;
+    next_change_on: boolean | null;
+    sun: Record<'dawn' | 'sunrise' | 'sunset' | 'dusk', string>;
+    power_controlled: boolean;
+    power_error: string;
+  };
+}

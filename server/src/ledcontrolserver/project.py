@@ -83,6 +83,10 @@ def run_state_path() -> Path:
     return _project_dir / "run_state.json"
 
 
+def schedule_path() -> Path:
+    return _project_dir / "schedule.json"
+
+
 def strip_led_counts_path() -> Path:
     return _project_dir / "strip_led_counts.json"
 

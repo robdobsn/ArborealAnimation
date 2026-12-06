@@ -1,6 +1,6 @@
 /** API client functions for communicating with the backend. */
 
-import type { ServerStatus, Mode, Pattern, ParamDef } from './types';
+import type { ServerStatus, Mode, Pattern, ParamDef, Schedule, SchedulePeriod } from './types';
 
 const BASE = '/api';
 
@@ -133,5 +133,33 @@ export async function updateAnimate(params: {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
+  });
+}
+
+export interface SchedulePatch {
+  enabled?: boolean;
+  periods?: SchedulePeriod[];
+  latitude?: number;
+  longitude?: number;
+}
+
+export async function getSchedule(): Promise<Schedule> {
+  return json<Schedule>(await fetch(`${BASE}/schedule`));
+}
+
+export async function updateSchedule(patch: SchedulePatch): Promise<Schedule> {
+  return json<Schedule>(await fetch(`${BASE}/schedule`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  }));
+}
+
+/** Turn the tree on (power and animation) or off (stop and power off). */
+export async function setTree(on: boolean): Promise<void> {
+  await fetch(`${BASE}/tree`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on }),
   });
 }

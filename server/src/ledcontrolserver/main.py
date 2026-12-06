@@ -22,6 +22,8 @@ mimetypes.add_type("application/javascript", ".mjs")
 from .state import state
 from .sender import ArtNetSenderLoop
 from .routes.api import router as api_router
+from .routes.schedule import router as schedule_router
+from . import schedule as schedule_module
 from .websocket import broadcaster, load_led_positions_json
 from . import project
 
@@ -36,7 +38,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     global sender_loop
     sender_loop = ArtNetSenderLoop(state)
     await sender_loop.start()
+    schedule_module.scheduler = schedule_module.TreeScheduler(state, sender_loop)
+    await schedule_module.scheduler.start()
     yield
+    await schedule_module.scheduler.stop()
+    schedule_module.scheduler = None
     await sender_loop.stop()
 
 
@@ -44,6 +50,7 @@ app = FastAPI(title="LED Control Server", lifespan=lifespan)
 
 # Mount API routes
 app.include_router(api_router)
+app.include_router(schedule_router)
 
 
 @app.get("/api/led-positions")
@@ -58,6 +65,7 @@ async def get_led_positions() -> dict:
 @app.get("/api/health")
 async def get_health() -> dict:
     """What the server is doing, for monitoring."""
+    scheduler = schedule_module.scheduler
     return {
         "ok": True,
         "project": project.get_project_name(),
@@ -68,6 +76,9 @@ async def get_health() -> dict:
         "frames_per_second": round(sender_loop.frames_per_second(), 1) if sender_loop else 0.0,
         "last_error": sender_loop.last_error if sender_loop else "",
         "last_error_time": sender_loop.last_error_time if sender_loop else 0.0,
+        "tree_on": scheduler.settings.tree_on if scheduler else None,
+        "schedule_enabled": scheduler.settings.enabled if scheduler else False,
+        "power_error": scheduler.power_error if scheduler else "",
     }
 
 

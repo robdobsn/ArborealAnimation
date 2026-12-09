@@ -185,6 +185,32 @@ def parse_artpoll_reply(data: bytes, addr: tuple[str, int]) -> ArtNetDevice | No
     )
 
 
+def poll_node(ip: str, timeout: float = 2.0) -> ArtNetDevice | None:
+    """
+    Send an ArtPoll straight to one node and wait for its ArtPollReply.
+    Blocking; returns None if the node does not answer in time.
+    """
+    import time
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.bind(("", 0))
+        sock.sendto(build_artpoll_packet(), (ip, 6454))
+        deadline = time.monotonic() + timeout
+        while (remaining := deadline - time.monotonic()) > 0:
+            sock.settimeout(remaining)
+            try:
+                data, addr = sock.recvfrom(1024)
+            except (socket.timeout, TimeoutError):
+                break
+            if addr[0] == ip and (device := parse_artpoll_reply(data, addr)):
+                return device
+    except OSError:
+        pass   # e.g. no route to the node
+    finally:
+        sock.close()
+    return None
+
+
 async def discover_artnet_devices(timeout: float = 2.0) -> list[ArtNetDevice]:
     """
     Broadcast an ArtPoll and collect ArtPollReply responses.

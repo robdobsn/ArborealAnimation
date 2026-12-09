@@ -24,6 +24,7 @@ from .sender import ArtNetSenderLoop
 from .routes.api import router as api_router
 from .routes.schedule import router as schedule_router
 from . import schedule as schedule_module
+from . import teensy as teensy_module
 from .websocket import broadcaster, load_led_positions_json
 from . import project
 
@@ -40,7 +41,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await sender_loop.start()
     schedule_module.scheduler = schedule_module.TreeScheduler(state, sender_loop)
     await schedule_module.scheduler.start()
+    teensy_module.monitor = teensy_module.TeensyMonitor(state)
+    await teensy_module.monitor.start()
     yield
+    await teensy_module.monitor.stop()
+    teensy_module.monitor = None
     await schedule_module.scheduler.stop()
     schedule_module.scheduler = None
     await sender_loop.stop()
@@ -66,6 +71,7 @@ async def get_led_positions() -> dict:
 async def get_health() -> dict:
     """What the server is doing, for monitoring."""
     scheduler = schedule_module.scheduler
+    monitor = teensy_module.monitor
     return {
         "ok": True,
         "project": project.get_project_name(),
@@ -79,6 +85,8 @@ async def get_health() -> dict:
         "tree_on": scheduler.settings.tree_on if scheduler else None,
         "schedule_enabled": scheduler.settings.enabled if scheduler else False,
         "power_error": scheduler.power_error if scheduler else "",
+        "teensy_last_reply": monitor.last_reply if monitor else 0.0,
+        "teensy_error": monitor.error() if monitor else "",
     }
 
 

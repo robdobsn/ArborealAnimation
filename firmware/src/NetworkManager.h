@@ -22,7 +22,6 @@ private:
     void handleLinkChange(bool up);
     void handleAddressChange();
 
-    uint8_t mac_[6] = {0xDE, 0xAD, 0xBE, 0xEF, 0xFE, 0xED};
     bool linkUp_ = false;
     bool hasIP_  = false;
 

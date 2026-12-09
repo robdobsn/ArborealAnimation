@@ -8,7 +8,8 @@ NetworkManager* NetworkManager::instance_ = nullptr;
 void NetworkManager::begin() {
     instance_ = this;
 
-    Ethernet.setMACAddress(mac_);
+    // No setMACAddress(): QNEthernet uses the Teensy 4.1's own factory-programmed MAC
+    // (unique per board, PJRC's 04:E9:E5 range). The server learns it from ArtPollReply.
     Ethernet.onLinkState(onLinkState);
     Ethernet.onAddressChanged(onAddressChanged);
 

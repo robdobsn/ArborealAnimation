@@ -110,6 +110,8 @@ async def get_status() -> StatusResponse:
 
 @router.put("/config")
 async def put_config(body: ConfigRequest) -> dict:
+    if body.teensy_ip != state.teensy_ip:
+        state.teensy_mac = ""   # a different controller; learnt again when it answers
     state.teensy_ip = body.teensy_ip
     _state_changed()
     return {"ok": True}

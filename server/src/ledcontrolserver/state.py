@@ -171,6 +171,9 @@ class AppState(BaseModel):
     """Complete application state. Mutated in-place by API routes, read by the sender loop."""
 
     teensy_ip: str = ""
+    # MAC of the controller at teensy_ip, learnt from its ArtPollReply, so it
+    # can be found again if DHCP gives it a different address.
+    teensy_mac: str = ""
     active_strip: int = Field(default=0, ge=0, le=3)
     mode: Mode = Mode.FIND
     sending: bool = False
@@ -183,7 +186,7 @@ class AppState(BaseModel):
 
 
 def load_run_state() -> dict:
-    """What the server was doing when it last ran: controller address, mode and whether it was sending.
+    """What the server was doing when it last ran: controller address and MAC, mode and whether it was sending.
 
     Only a running animation is resumed.  A find or locate sequence left running
     is not something to start again unattended, so those come back stopped.
@@ -197,6 +200,8 @@ def load_run_state() -> dict:
     restored: dict = {}
     if isinstance(data.get("teensy_ip"), str):
         restored["teensy_ip"] = data["teensy_ip"]
+    if isinstance(data.get("teensy_mac"), str) and data["teensy_mac"]:
+        restored["teensy_mac"] = data["teensy_mac"]
     if data.get("mode") == Mode.ANIMATE.value and data.get("sending") is True:
         restored["mode"] = Mode.ANIMATE
         restored["sending"] = True
@@ -207,9 +212,9 @@ _last_saved_run_state: dict | None = None
 
 
 def save_run_state(st: AppState) -> None:
-    """Persist the controller address, mode and sending flag, if they have changed."""
+    """Persist the controller address and MAC, mode and sending flag, if they have changed."""
     global _last_saved_run_state
-    current = {"teensy_ip": st.teensy_ip, "mode": st.mode.value, "sending": st.sending}
+    current = {"teensy_ip": st.teensy_ip, "teensy_mac": st.teensy_mac, "mode": st.mode.value, "sending": st.sending}
     if current == _last_saved_run_state:
         return
     path = project.run_state_path()

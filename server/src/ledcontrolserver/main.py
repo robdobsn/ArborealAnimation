@@ -85,6 +85,7 @@ async def get_health() -> dict:
         "tree_on": scheduler.settings.tree_on if scheduler else None,
         "schedule_enabled": scheduler.settings.enabled if scheduler else False,
         "power_error": scheduler.power_error if scheduler else "",
+        "teensy_mac": state.teensy_mac,
         "teensy_last_reply": monitor.last_reply if monitor else 0.0,
         "teensy_error": monitor.error() if monitor else "",
     }

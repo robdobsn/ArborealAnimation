@@ -25,11 +25,11 @@ The controller board houses a Teensy 4.1 with Ethernet and provides:
 
 ## Files
 
-Design files are in the `LED Driver Teensy 4.1 + Ethernet V1.1/` sub-folder (exported from EasyEDA):
+Design files are in the `teensy41-ethernet-v1.1/` sub-folder (exported from EasyEDA):
 
 | File | Description |
 |------|-------------|
-| `SCH_Scader-LEDs-Teensy-4.1_2026-03-15.json` | EasyEDA schematic (JSON format) |
-| `Gerber_Scader-LEDs-Teensy-4.1_Scader-LEDS-Teensy-4.1_2026-03-15.zip` | Gerber files for PCB fabrication |
+| `schematic-easyeda-2026-03-15.json` | EasyEDA schematic (JSON format) |
+| `gerber-2026-03-15.zip` | Gerber files for PCB fabrication |
 
 The schematic JSON can be opened in [EasyEDA](https://easyeda.com/) (or the desktop edition LCEDA). The Gerber zip can be uploaded directly to a PCB manufacturer (e.g. JLCPCB, PCBWay).

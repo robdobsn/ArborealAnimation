@@ -5,12 +5,10 @@ __pycache__/
 .venv/
 *.egg-info/
 dist/
-uv.lock
 
 # Node / Frontend
 node_modules/
 frontend/dist/
-package-lock.json
 
 # PlatformIO / C++
 .pio/

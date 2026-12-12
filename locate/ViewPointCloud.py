@@ -15,7 +15,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common.config_loader import load_config, add_common_arguments
 
 import numpy as np
-import open3d as o3d
+try:
+    import open3d as o3d
+except ImportError:
+    sys.exit("ViewPointCloud needs Open3D, which is not available on this platform (no Python 3.12 "
+             "build for Intel Macs). Use 'python -m methods.parallel.InspectPh4 <project>' or the "
+             "server's 3D view instead.")
 import pandas as pd
 
 

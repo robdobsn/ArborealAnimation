@@ -42,7 +42,7 @@ class Config:
 
     @property
     def default_project_name(self) -> str:
-        return self.get("project.default_name", "garden2")
+        return self.get("project.default_name", "example")
 
     @property
     def projects_root(self) -> Path:

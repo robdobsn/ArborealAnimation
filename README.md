@@ -15,6 +15,36 @@ End-to-end toolkit for an addressable LED installation - focusing primarily on m
 | **Camera rig** | `camrig/` | GoPro control (Open GoPro over Bluetooth / home WiFi) for validating the LED map — see [devdocs/mapping-validation](devdocs/mapping-validation/plan.md). |
 | **Projects** | `projects/` | Per-installation data shared across locate, simulator, and server — strip configuration, captured video, computed LED positions and saved settings. |
 
+## Try it with the example
+
+`projects/example` is a real outdoor tree of 1570 LEDs, filmed from eight positions. No hardware is needed to try the software on it. You need [uv](https://docs.astral.sh/uv/), which installs the right Python by itself, and [Node.js](https://nodejs.org/) 20.19 or later for the web UI.
+
+**1. Find the LEDs in the videos** (a few minutes). This rebuilds `projects/example/output/led_positions.csv`:
+
+```bash
+cd locate
+uv sync
+./run_parallel_postproc.sh        # Windows PowerShell: .
+un_parallel_postproc.ps1
+```
+
+**2. Render an animation on the map**, as a contact sheet and a video in `projects/example/output/`:
+
+```bash
+cd server
+uv sync
+uv run python ../simulator/render.py example spiral --video ../projects/example/output/spiral.mp4
+```
+
+**3. Start the web UI** and open http://localhost:8000:
+
+```bash
+cd server
+uv run ledcontrolserver
+```
+
+The first start builds the web UI, which needs Node.js. Without an LED controller the server still runs: choose an animation in **Animate** mode, press Start and watch it in the 3D view.
+
 ## Workflow Overview
 
 ```
@@ -76,9 +106,9 @@ uv run python ../simulator/render.py <project> <animation> --video
 Each LED installation (a tree, garden, etc.) is a **project** — a directory under `projects/` that holds all shared data:
 
 ```
-projects/garden6/
+projects/my_tree/
   config.json              # Camera positions and video paths (locate input)
-  strip_led_counts.json    # LEDs per strip [460, 281, 550, 210] (from server)
+  strip_led_counts.json    # LEDs per strip, e.g. [460, 290, 550, 270] (from server)
   locate_intensities.json  # LED brightness calibration (from server)
   animate_settings.json    # Animation choice, per-animation settings, playlist (from server)
   schedule.json            # On/off times, location, power-switch URLs (from server)
@@ -89,7 +119,7 @@ projects/garden6/
     led_positions.csv      # Final 3D LED coordinates (locate output)
 ```
 
-The server, locate pipeline, and simulator all read/write from the same project directory — no need to manually copy files between components. Only `projects/example` is kept in git.
+The server, locate pipeline, and simulator all read/write from the same project directory — no need to manually copy files between components. Only `projects/example` is kept in git. Each tool takes the project name (`example` by default, set in `config.yaml`), and `--projects-root` to use project folders kept elsewhere, such as on a file share.
 
 The map can be sparse: LEDs that were never seen have no row, and each row carries its LED number. When LEDs are cut out of a string during a repair, the map can be renumbered from a few new videos rather than rebuilt from scratch.
 
@@ -105,12 +135,12 @@ In this mode it:
 
 - remembers the controller address and resumes the animation after a restart or power cut;
 - turns the tree on and off to a **schedule**, with each time given as a clock time or as dawn, sunrise, sunset or dusk plus an offset;
-- switches the tree's **power** on and off with the schedule, by fetching a URL (here, a circuit on the home automation server), so the strings draw nothing when dark;
+- switches the tree's **power** on and off with the schedule, by fetching a URL (for example a smart plug or a home automation server), so the strings draw nothing when dark;
 - reports what it is doing at `/api/health` for monitoring.
 
-`server/compose.yaml` runs it in Docker on a home server, with the project folder (map, strip counts and saved settings) mounted from outside the image.
+`server/compose.yaml` runs it in Docker, with the project folder (map, strip counts and saved settings) mounted from outside the image; edit the volume path there to point at your project.
 
-## Quick Start
+## Component guides
 
 Each component has its own README with detailed setup instructions:
 
@@ -123,8 +153,9 @@ Each component has its own README with detailed setup instructions:
 
 ## Requirements
 
-- **Python 3.12** with [uv](https://github.com/astral-sh/uv) — for locate, simulator, and server
-- **Node.js 20.19+** — for building the server frontend (not needed for the Docker build, which brings its own)
+- [uv](https://docs.astral.sh/uv/) — for locate, simulator and server; it installs Python 3.12 if needed
+- **Node.js 20.19+** — for building the web UI, which the server does on its first start (not needed for the Docker build, which brings its own)
+- **ffmpeg** — only for cutting new example clips with `locate/scripts/create_example_project.py --codec x264`
 - **Docker** — only for running the server unattended
 - **PlatformIO** — for building and flashing the Teensy firmware
 - **Teensy 4.1** with Ethernet — for the physical LED controller

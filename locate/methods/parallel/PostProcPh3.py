@@ -11,8 +11,8 @@ confident result per LED per camera angle:
 6. Write a voted 2D positions CSV for Phase 4 triangulation.
 
 Usage:
-    python -m methods.parallel.PostProcPh3 parallelTree1
-    python -m methods.parallel.PostProcPh3 parallelTree1 --video 1
+    python -m methods.parallel.PostProcPh3 example
+    python -m methods.parallel.PostProcPh3 example --video 1
 """
 
 from __future__ import annotations

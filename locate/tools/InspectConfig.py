@@ -18,12 +18,14 @@ NUMERIC_FIELDS = [
     "camera_angle_deg",
     "frame_rate",
 ]
+# Read from the video when not given
+OPTIONAL_NUMERIC_FIELDS = {"frame_rate"}
 
 
 def parse_args() -> argparse.Namespace:
     config = load_config()
     parser = argparse.ArgumentParser(
-        description="Validate and display TreeLightScan configuration files."
+        description="Validate and display a project's config.json."
     )
     add_common_arguments(parser, config, include_video=False)
     return parser.parse_args()
@@ -88,6 +90,8 @@ def validate_entry(entry, index: int, project_dir: Path) -> tuple[dict, list[str
 
     for numeric_field in NUMERIC_FIELDS:
         value = entry.get(numeric_field)
+        if numeric_field in OPTIONAL_NUMERIC_FIELDS and value is None:
+            continue
         if not is_number(value):
             errors.append(f"{numeric_field} must be numeric")
 
@@ -119,8 +123,11 @@ def main() -> int:
     config_path = project_dir / "config.json"
     config_data = load_session_config(config_path)
 
+    # Current configs are {"project": ..., "videos": [...]}; old ones were a bare list
+    if isinstance(config_data, dict):
+        config_data = config_data.get("videos")
     if not isinstance(config_data, list):
-        sys.exit("Top-level JSON structure must be a list of videos")
+        sys.exit('config.json must have a "videos" list')
 
     rows: list[dict] = []
     issues: list[str] = []

@@ -117,7 +117,7 @@ output CSV with real values (previously hardcoded to 0).
 
 ### Impact of Arbitrary Angles
 
-For the `parallelTree` project with cameras at 0°, 45°, 90°, 150°, 180°, 270°, 310°:
+For a project with cameras at 0°, 45°, 90°, 150°, 180°, 270°, 310°:
 
 - **Previous approach**: only 4 videos used (0°, 90°, 180°, 270°); cameras at 45°,
   150°, and 310° were discarded entirely.

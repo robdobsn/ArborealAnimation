@@ -8,9 +8,9 @@ Reads the Phase 2 CSV produced by PostProcPh2 and shows:
   - Bit-level error analysis (uncertain bits, parity failures)
 
 Usage:
-    python -m methods.parallel.InspectPh2 parallelTree1
-    python -m methods.parallel.InspectPh2 parallelTree1 --save
-    python -m methods.parallel.InspectPh2 parallelTree1 --video 1
+    python -m methods.parallel.InspectPh2 example
+    python -m methods.parallel.InspectPh2 example --save
+    python -m methods.parallel.InspectPh2 example --video 1
 """
 
 from __future__ import annotations
@@ -497,6 +497,11 @@ def plot_bit_analysis(df: pd.DataFrame, info: dict, filename: str, save_dir: Pat
     """Plot bit-level analysis showing error patterns."""
     if "direct_bits" not in df.columns or "inverted_bits" not in df.columns:
         return
+    # The per-pixel decoder (the default) does not record bit strings
+    df = df[df["direct_bits"].notna() & (df["direct_bits"].astype(str) != "")]
+    if df.empty:
+        return
+    df = df.assign(inverted_bits=df["inverted_bits"].fillna("").astype(str))
 
     fig, axes = plt.subplots(1, 3, figsize=(18, 6), layout="constrained")
     fig.suptitle(f"Phase 2 — Bit-Level Analysis — {filename}", fontsize=13, fontweight="bold")

@@ -13,7 +13,7 @@ Located in the repository root, `config.yaml` contains default settings for all 
 
 ```yaml
 project:
-  default_name: parallelTree       # Default project name
+  default_name: example            # Default project name
   projects_root: projects          # Root directory for projects (relative or absolute)
 
 post_processing:

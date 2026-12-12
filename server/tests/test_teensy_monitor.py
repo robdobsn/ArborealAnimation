@@ -16,7 +16,7 @@ from ledcontrolserver.state import AppState
 from ledcontrolserver.teensy import REDISCOVER_AFTER_S, SILENT_LIMIT_S, TeensyMonitor
 
 MAC = "DE:AD:BE:EF:FE:ED"
-OK = ArtNetDevice(ip="192.168.86.211", short_name="ScaderLeds-T41", long_name="", num_ports=4, mac=MAC)
+OK = ArtNetDevice(ip="192.168.1.211", short_name="ScaderLeds-T41", long_name="", num_ports=4, mac=MAC)
 
 
 @pytest.fixture(autouse=True)
@@ -28,7 +28,7 @@ def project_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _monitor(sending: bool = True) -> TeensyMonitor:
     st = AppState()
-    st.teensy_ip = "192.168.86.211"
+    st.teensy_ip = "192.168.1.211"
     st.sending = sending
     return TeensyMonitor(st)
 
@@ -47,7 +47,7 @@ def test_error_after_a_minute_of_silence() -> None:
     m.update(None, now=30.0)
     assert m.error(now=30.0) == ""                      # a lost reply or two is fine
     m.update(None, now=SILENT_LIMIT_S + 10)
-    assert "192.168.86.211" in m.error(now=SILENT_LIMIT_S + 10)
+    assert "192.168.1.211" in m.error(now=SILENT_LIMIT_S + 10)
     m.update(OK, now=SILENT_LIMIT_S + 20)
     assert m.error(now=SILENT_LIMIT_S + 20) == ""       # back again
 
@@ -75,7 +75,7 @@ def test_no_error_while_not_sending() -> None:
 def test_changing_teensy_forgets_the_old_one() -> None:
     m = _monitor()
     m.update(None, now=0.0)
-    m.state.teensy_ip = "192.168.86.224"
+    m.state.teensy_ip = "192.168.1.224"
     m.update(None, now=200.0)
     assert m.error(now=200.0 + SILENT_LIMIT_S - 1) == ""
 
@@ -103,23 +103,23 @@ def _silent_monitor(monkeypatch: pytest.MonkeyPatch, found: list[ArtNetDevice]) 
 
 
 def test_finds_the_teensy_at_a_new_address(monkeypatch: pytest.MonkeyPatch) -> None:
-    moved = ArtNetDevice(ip="192.168.86.99", short_name="ScaderLeds-T41", long_name="", num_ports=4, mac=MAC)
-    other = ArtNetDevice(ip="192.168.86.50", short_name="Other", long_name="", num_ports=1, mac="02:00:00:00:00:01")
+    moved = ArtNetDevice(ip="192.168.1.99", short_name="ScaderLeds-T41", long_name="", num_ports=4, mac=MAC)
+    other = ArtNetDevice(ip="192.168.1.50", short_name="Other", long_name="", num_ports=1, mac="02:00:00:00:00:01")
     m, discovers = _silent_monitor(monkeypatch, [other, moved])
     asyncio.run(m.check(now=REDISCOVER_AFTER_S - 1))
-    assert discovers == [] and m.state.teensy_ip == "192.168.86.211"   # not yet
+    assert discovers == [] and m.state.teensy_ip == "192.168.1.211"   # not yet
     asyncio.run(m.check(now=REDISCOVER_AFTER_S + 1))
     assert discovers == [1]
-    assert m.state.teensy_ip == "192.168.86.99"
+    assert m.state.teensy_ip == "192.168.1.99"
     assert m.error(now=REDISCOVER_AFTER_S + 1) == ""
-    assert state_module.load_run_state()["teensy_ip"] == "192.168.86.99"
+    assert state_module.load_run_state()["teensy_ip"] == "192.168.1.99"
 
 
 def test_keeps_looking_at_intervals_while_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     m, discovers = _silent_monitor(monkeypatch, [])
     for t in range(30, 200, 10):
         asyncio.run(m.check(now=float(t)))
-    assert m.state.teensy_ip == "192.168.86.211"
+    assert m.state.teensy_ip == "192.168.1.211"
     assert 4 <= len(discovers) <= 6          # about every REDISCOVER_AFTER_S, not every poll
 
 
@@ -166,11 +166,11 @@ def test_poll_node_times_out_with_nothing_there() -> None:
 
 def test_choosing_another_address_forgets_the_mac() -> None:
     from ledcontrolserver.routes import api
-    api.state.teensy_ip, api.state.teensy_mac = "192.168.86.211", MAC
+    api.state.teensy_ip, api.state.teensy_mac = "192.168.1.211", MAC
     try:
-        asyncio.run(api.put_config(api.ConfigRequest(teensy_ip="192.168.86.211")))
+        asyncio.run(api.put_config(api.ConfigRequest(teensy_ip="192.168.1.211")))
         assert api.state.teensy_mac == MAC              # same address: kept
-        asyncio.run(api.put_config(api.ConfigRequest(teensy_ip="192.168.86.40")))
+        asyncio.run(api.put_config(api.ConfigRequest(teensy_ip="192.168.1.40")))
         assert api.state.teensy_mac == ""               # another controller chosen
     finally:
         api.state.teensy_ip, api.state.teensy_mac = "", ""

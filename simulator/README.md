@@ -15,7 +15,7 @@ Example:
 
 ```powershell
 cd locate
-uv run python ../simulator/app.py garden6 --video 1
+uv run python ../simulator/app.py example --video 1
 ```
 
 The simulator automatically loads `led_positions.csv` from the project's output directory (`projects/<project>/output/led_positions.csv`), so there is nothing to copy.
@@ -30,8 +30,8 @@ The simulator automatically loads `led_positions.csv` from the project's output 
 
 ```powershell
 cd server
-uv run python ../simulator/render.py tree blaze
-uv run python ../simulator/render.py tree drips --seconds 6 --param rate_hz=20 --video drips.mp4
+uv run python ../simulator/render.py example blaze
+uv run python ../simulator/render.py example drips --seconds 6 --param rate_hz=20 --video drips.mp4
 ```
 
 The sheet is written to `projects/<project>/output/<animation>.png` unless `--out` is given. `--views` chooses from `south`, `north`, `east`, `west` and `top`; `--param NAME=VALUE` sets any animation parameter; `--list` lists the animations.
@@ -40,7 +40,8 @@ The sheet is written to `projects/<project>/output/<animation>.png` unless `--ou
 
 List all available animations:
 ```bash
-uv run python simulator/app.py <project> --list-animations
+cd locate
+uv run python ../simulator/app.py <project> --list-animations
 ```
 
 Current animations:

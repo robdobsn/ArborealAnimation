@@ -9,8 +9,8 @@ Reads the 3D LED positions CSV produced by PostProcPh4 and shows:
 Uses matplotlib only (no open3d dependency).
 
 Usage:
-    python -m methods.parallel.InspectPh4 parallelTree1
-    python -m methods.parallel.InspectPh4 parallelTree1 --save
+    python -m methods.parallel.InspectPh4 example
+    python -m methods.parallel.InspectPh4 example --save
 """
 
 from __future__ import annotations

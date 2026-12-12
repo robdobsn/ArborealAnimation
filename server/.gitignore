@@ -9,7 +9,7 @@ build/
 .venv/
 
 # Built frontend served by backend
-static/assets/
+static/
 
 # IDE
 .idea/

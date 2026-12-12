@@ -10,8 +10,31 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
+import subprocess
+from pathlib import Path
 
 import uvicorn
+
+_SERVER_DIR = Path(__file__).resolve().parents[2]
+_FRONTEND_DIR = _SERVER_DIR / "frontend"
+_STATIC_DIR = _SERVER_DIR / "static"
+
+
+def build_ui() -> bool:
+    """Build the web UI into server/static with npm.  True if it was built."""
+    npm = shutil.which("npm")
+    if npm is None:
+        print("Cannot build the web UI: npm was not found. Install Node.js 20.19 or later.")
+        return False
+    print("Building the web UI (npm install, npm run build)...")
+    try:
+        subprocess.run([npm, "install"], cwd=_FRONTEND_DIR, check=True)
+        subprocess.run([npm, "run", "build"], cwd=_FRONTEND_DIR, check=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"Building the web UI failed: {exc}")
+        return False
+    return True
 
 
 def run() -> None:
@@ -36,11 +59,20 @@ def run() -> None:
         help="Port to serve on (default 8000, or ARBOREALANIMATION_PORT).",
     )
     parser.add_argument(
+        "--build-ui",
+        action="store_true",
+        help="Rebuild the web UI before starting (needs Node.js). "
+             "It is built automatically the first time if npm is available.",
+    )
+    parser.add_argument(
         "--no-reload",
         action="store_true",
         help="Do not restart when source files change (for running unattended).",
     )
     args = parser.parse_args()
+
+    if args.build_ui or not (_STATIC_DIR / "index.html").is_file():
+        build_ui()
 
     if args.project:
         os.environ["ARBOREALANIMATION_PROJECT"] = args.project

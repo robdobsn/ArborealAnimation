@@ -7,9 +7,9 @@ Reads the Phase 3 voted CSV produced by PostProcPh3 and shows:
   - Position precision (centroid spread, mm coordinate distributions)
 
 Usage:
-    python -m methods.parallel.InspectPh3 parallelTree1
-    python -m methods.parallel.InspectPh3 parallelTree1 --save
-    python -m methods.parallel.InspectPh3 parallelTree1 --video 1
+    python -m methods.parallel.InspectPh3 example
+    python -m methods.parallel.InspectPh3 example --save
+    python -m methods.parallel.InspectPh3 example --video 1
 """
 
 from __future__ import annotations

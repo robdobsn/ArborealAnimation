@@ -17,8 +17,8 @@ decode to the same LED.  The older method (``--method anchor``) is:
 The script auto-detects NUM_BITS from the total_steps found in the Phase 1 CSV.
 
 Usage:
-    python -m methods.parallel.PostProcPh2 parallelTree1
-    python -m methods.parallel.PostProcPh2 parallelTree1 --video 1 --no-display
+    python -m methods.parallel.PostProcPh2 example
+    python -m methods.parallel.PostProcPh2 example --video 1 --no-display
 """
 
 from __future__ import annotations

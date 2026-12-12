@@ -1,6 +1,6 @@
 # Parallel LED Location Method
 
-The parallel method identifies LEDs by simultaneously displaying **binary-coded patterns** on all LEDs while recording from multiple camera angles. Each cycle takes only a few seconds, reducing scan time by 10–100× compared to [sequential location](sequential-location-method.md).
+The parallel method identifies LEDs by simultaneously displaying **binary-coded patterns** on all LEDs while recording from multiple camera angles. Each cycle takes only a few seconds, reducing scan time by 10–100× compared to lighting the LEDs one at a time.
 
 ## How It Works
 
@@ -95,22 +95,22 @@ See [parallel-location-3D-point-cloud-generation.md](parallel-location-3D-point-
 
 ```powershell
 # Phase 1: brightness timeline + sync detection
-uv run python -m methods.parallel.PostProcPh1 parallelTree --no-display
+uv run python -m methods.parallel.PostProcPh1 my_tree --no-display
 
 # Inspect Phase 1 (optional)
-uv run python -m methods.parallel.InspectPh1 parallelTree
+uv run python -m methods.parallel.InspectPh1 my_tree
 
 # Phase 2: anchor extraction + binary decoding
-uv run python -m methods.parallel.PostProcPh2 parallelTree
+uv run python -m methods.parallel.PostProcPh2 my_tree
 
 # Phase 3: cross-cycle voting
-uv run python -m methods.parallel.PostProcPh3 parallelTree
+uv run python -m methods.parallel.PostProcPh3 my_tree
 
 # Phase 4: 3D triangulation
-uv run python -m methods.parallel.PostProcPh4 parallelTree
+uv run python -m methods.parallel.PostProcPh4 my_tree
 
 # Inspect Phase 4 (optional)
-uv run python -m methods.parallel.InspectPh4 parallelTree
+uv run python -m methods.parallel.InspectPh4 my_tree
 ```
 
 Each script processes all videos unless `--video N` is supplied (1-based index).

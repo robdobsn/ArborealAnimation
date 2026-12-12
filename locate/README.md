@@ -4,11 +4,22 @@ Map the physical 3D positions of every addressable LED on a tree (or other insta
 
 This guide walks through the **entire end-to-end process** — from connecting the hardware through to a final 3D point cloud.
 
+**To try it first without hardware**, run the four phases on the bundled example (eight short clips of a real tree):
+
+```bash
+cd locate
+uv sync
+./run_parallel_postproc.sh        # Windows PowerShell: .
+un_parallel_postproc.ps1
+```
+
+The result is `projects/example/output/led_positions.csv`; the inspection tools in Step 11 work on it too (use `example` as the project name).
+
 ## Prerequisites
 
 - **Hardware**: Teensy 4.1 controller board connected to your addressable LED strips, powered on and connected to your local network via Ethernet. See the [firmware README](../firmware/README.md) for flashing and wiring details.
-- **Python 3.10+** with [uv](https://github.com/astral-sh/uv) package manager installed.
-- **Node.js / npm** (for building the server web UI the first time).
+- [uv](https://docs.astral.sh/uv/), which installs a suitable Python by itself.
+- **Node.js** 20.19 or later, for building the server's web UI the first time.
 - A **camera** (phone or action camera) on a tripod.
 - A **tape measure** and a way to note down measurements for each recording angle.
 
@@ -35,22 +46,13 @@ The firmware starts automatically and listens for Art-Net packets on UDP port 64
 The server provides the web UI used for detecting the controller, finding strip lengths, and running the locate pattern on the LEDs. From the **repository root**:
 
 ```powershell
-# First time — build the frontend and start the server in one command:
 cd server
-uv sync
-uv run python builduiandrun.py
+uv run ledcontrolserver --project my_tree
 ```
 
-This installs npm packages, builds the React frontend, then starts the FastAPI server on **http://localhost:8000**.
+The first start builds the web UI (with npm), then the server runs on **http://localhost:8000**. Use the name of the project folder you will create in Step 8; the server creates the folder if needed and saves the strip counts there.
 
-For subsequent runs (when the frontend hasn't changed) you can start the server directly:
-
-```powershell
-cd server
-uv run uvicorn ledcontrolserver.main:app --host 0.0.0.0 --port 8000
-```
-
-> **Tip:** The `--host 0.0.0.0` flag makes the server reachable from other devices on your LAN (phones, tablets) at `http://<your-computer-ip>:8000`.
+> **Tip:** The server is also reachable from other devices on your LAN (phones, tablets) at `http://<your-computer-ip>:8000`.
 
 ### Step 3: Open the Web UI
 
@@ -64,7 +66,7 @@ http://localhost:8000
 
 ### Step 4: Detect the Controller
 
-In the web UI, use the **Detect** button to discover your Teensy controller on the network. The server sends a broadcast and the controller responds with its IP address. Once detected, the UI shows the controller's IP and you can proceed to the next step.
+In the web UI, use the **Discover** button to find your Teensy controller on the network. The server sends a broadcast and the controller responds with its IP address. Once detected, the UI shows the controller's IP and you can proceed to the next step.
 
 If auto-detect does not find the controller (e.g. because broadcasts are blocked), you can manually enter the Teensy's IP address in the UI.
 
@@ -114,7 +116,7 @@ With the locate pattern playing, record video from multiple angles around the in
 
 ### Step 8: Create a Project Folder
 
-Choose a short, descriptive name for your project — avoid spaces and punctuation (e.g. `garden6`, `treeFront`, `benchtest1`).
+Choose a short, descriptive name for your project — avoid spaces and punctuation (e.g. `my_tree`, `front_hedge`, `benchtest1`).
 
 ```powershell
 # From the repository root

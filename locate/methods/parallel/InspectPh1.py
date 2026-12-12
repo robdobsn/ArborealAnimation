@@ -6,8 +6,8 @@ Reads the Phase 1 CSV produced by PostProcPh1 and shows:
   - Per-cycle detail view showing the 28-step structure
 
 Usage:
-    python -m methods.parallel.InspectPh1 benchtest1
-    python -m methods.parallel.InspectPh1 benchtest1 --save  # save PNG instead of interactive
+    python -m methods.parallel.InspectPh1 example
+    python -m methods.parallel.InspectPh1 example --save  # save PNG instead of interactive
 """
 
 from __future__ import annotations

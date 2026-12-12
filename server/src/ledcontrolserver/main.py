@@ -12,8 +12,7 @@ from typing import AsyncIterator
 
 import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 
 # Fix Windows registry returning text/plain for .js files
 mimetypes.add_type("application/javascript", ".js")
@@ -117,17 +116,27 @@ async def simulation_ws(ws: WebSocket) -> None:
     finally:
         await broadcaster.disconnect(ws)
 
-# Serve built frontend (static files)
-if STATIC_DIR.is_dir():
-    app.mount("/assets", StaticFiles(directory=str(STATIC_DIR / "assets")), name="assets")
+_UI_NOT_BUILT = """<!doctype html><title>LED Control Server</title>
+<body style="font-family: sans-serif; max-width: 40em; margin: 3em auto">
+<h1>The web UI has not been built</h1>
+<p>The server is running, but the web UI needs building once. Install
+<a href="https://nodejs.org/">Node.js</a> 20.19 or later, then restart the server with:</p>
+<pre>cd server
+uv run ledcontrolserver --build-ui</pre>
+</body>"""
 
-    @app.get("/{full_path:path}")
-    async def serve_spa(full_path: str) -> FileResponse:
-        """Serve the SPA index.html for all non-API routes."""
-        file_path = STATIC_DIR / full_path
-        if file_path.is_file():
-            return FileResponse(file_path)
-        return FileResponse(STATIC_DIR / "index.html")
+# Serve the built frontend.  Looked up per request, so the server starts (and
+# explains what to do) before the UI has been built, and picks it up once it is.
+@app.get("/{full_path:path}")
+async def serve_spa(full_path: str) -> Response:
+    """Serve a built UI file, else the SPA index.html for all non-API routes."""
+    index = STATIC_DIR / "index.html"
+    if not index.is_file():
+        return HTMLResponse(_UI_NOT_BUILT, status_code=503)
+    file_path = (STATIC_DIR / full_path).resolve()
+    if file_path.is_file() and file_path.is_relative_to(STATIC_DIR.resolve()):
+        return FileResponse(file_path)
+    return FileResponse(index)
 
 
 def run() -> None:

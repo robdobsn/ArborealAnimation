@@ -10,7 +10,7 @@ at different angles the system is overdetermined and solved via WLS.
 y_mm from every camera estimates the vertical height Z.
 
 Usage:
-    python -m methods.parallel.PostProcPh4 parallelTree1
+    python -m methods.parallel.PostProcPh4 example
 """
 
 from __future__ import annotations

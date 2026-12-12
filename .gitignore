@@ -28,6 +28,9 @@ projects/*
 
 # Large data files (projects)
 projects/*/intermediate/*
+# Images and videos saved by the Inspect tools (--save) and simulator/render.py
+projects/*/output/*.png
+projects/*/output/*.mp4
 
 # OS
 .DS_Store

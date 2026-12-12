@@ -8,7 +8,10 @@ Resolves the active project directory from (in priority order):
 
 All per-project data files (strip counts, locate intensities, LED positions)
 are read/written relative to the resolved project directory under
-``<root>/projects/<project-name>/``.
+``<projects root>/<project-name>/``.  The projects root is
+``ARBOREALANIMATION_PROJECTS_ROOT`` (set by CLI ``--projects-root``), else
+``projects_root`` in ``config.yaml``, else ``projects``; a relative path is
+taken from the repository root.
 """
 
 from __future__ import annotations
@@ -46,7 +49,9 @@ def _resolve() -> tuple[str, Path]:
     name = os.environ.get("ARBOREALANIMATION_PROJECT") or project_cfg.get(
         "default_name", "parallelTree"
     )
-    projects_root = project_cfg.get("projects_root", "projects")
+    projects_root = os.environ.get("ARBOREALANIMATION_PROJECTS_ROOT") or project_cfg.get(
+        "projects_root", "projects"
+    )
     project_dir = _ROOT_DIR / projects_root / name
     return name, project_dir
 

@@ -55,6 +55,13 @@ The patterns therefore work from `patterns/tree_geometry.py`, which gives every 
 | `message` | Scrolling text around the tree, such as "HAPPY XMAS" |
 | `wipe`, `simple_flash` | Utilities for checking the map and the wiring |
 
+`flames` needs a fire video, which is not in the repository. It uses
+[Pexels video 10207464](https://www.pexels.com/video/10207464/) (free to use
+under the [Pexels licence](https://www.pexels.com/license/)). Download the HD
+1080x1920 version and save it as `patterns/10207464-hd_1080_1920_25fps.mp4`,
+or point the animation's `video_path` at any other video. Without it the
+animation stays dark.
+
 Each has its own settings in the web UI. **Playlist** mode plays a chosen set in turn, fading through black between them, in order or shuffled.
 
 To see a pattern without the tree:

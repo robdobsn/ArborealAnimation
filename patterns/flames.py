@@ -107,7 +107,8 @@ class FlamesAnimation(Animation):
 
         cap = cv2.VideoCapture(path)
         if not cap.isOpened():
-            logger.error("Cannot open video: %s", path)
+            logger.error("Cannot open video: %s (download it as described in the README, "
+                         "from https://www.pexels.com/video/10207464/)", path)
             return np.zeros((1, 16, 16, 3), dtype=np.float32)
 
         self._video_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0

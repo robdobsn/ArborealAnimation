@@ -9,6 +9,11 @@ Usage:
     uv run python -m scripts.create_example_project tree
     uv run python -m scripts.create_example_project tree --output-name example
     uv run python -m scripts.create_example_project tree --scale 0.5
+    uv run python -m scripts.create_example_project tree --strip-counts 460,290,550,270
+    uv run python -m scripts.create_example_project tree --codec x264 --crf 23
+
+The source videos are only read.  The output folder must not already hold
+clips, so build into a new name and swap it in once it has been checked.
 """
 
 from __future__ import annotations
@@ -16,6 +21,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -59,7 +66,28 @@ def parse_args() -> argparse.Namespace:
         "--codec",
         type=str,
         default="mp4v",
-        help="FourCC codec for output videos (default: mp4v)",
+        help="Codec for output videos: x264 for H.264 through ffmpeg (much smaller), "
+             "or an OpenCV FourCC such as mp4v (default: mp4v)",
+    )
+    parser.add_argument(
+        "--crf",
+        type=int,
+        default=23,
+        help="H.264 quality for --codec x264, lower is better and bigger (default: 23)",
+    )
+    parser.add_argument(
+        "--ffmpeg",
+        type=str,
+        default=None,
+        help="Path to ffmpeg for --codec x264 (default: ffmpeg on the PATH)",
+    )
+    parser.add_argument(
+        "--strip-counts",
+        type=str,
+        default=None,
+        help="LED counts per strip when the videos were recorded, e.g. 460,290,550,270 "
+             "(default: copy the source project's strip_led_counts.json, which may have "
+             "changed since the recordings if LEDs were cut out)",
     )
     return parser.parse_args()
 
@@ -138,6 +166,30 @@ def find_best_cycle(ph1_df: pd.DataFrame, start_frame: int, end_frame: int | Non
     return best
 
 
+class FfmpegWriter:
+    """Writes BGR frames to an H.264 MP4 by piping them to ffmpeg."""
+
+    def __init__(self, ffmpeg: str, path: Path, fps: float, size: tuple[int, int], crf: int) -> None:
+        w, h = size
+        self.proc = subprocess.Popen(
+            [ffmpeg, "-v", "error", "-y",
+             "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", f"{fps}", "-i", "-",
+             "-c:v", "libx264", "-preset", "slow", "-crf", str(crf), "-pix_fmt", "yuv420p",
+             "-movflags", "+faststart", str(path)],
+            stdin=subprocess.PIPE,
+        )
+
+    def isOpened(self) -> bool:  # noqa: N802 - matches cv2.VideoWriter
+        return self.proc.poll() is None
+
+    def write(self, frame: np.ndarray) -> None:
+        self.proc.stdin.write(frame.tobytes())
+
+    def release(self) -> None:
+        self.proc.stdin.close()
+        self.proc.wait()
+
+
 def extract_cycle_clip(
     video_path: Path,
     output_path: Path,
@@ -145,6 +197,8 @@ def extract_cycle_clip(
     last_frame: int,
     scale: float,
     codec: str,
+    crf: int = 23,
+    ffmpeg: str | None = None,
 ) -> bool:
     """Extract frames [first_frame, last_frame] from video at given scale.
 
@@ -168,8 +222,10 @@ def extract_cycle_clip(
     f_end = min(total_frames - 1, last_frame + CYCLE_PADDING_FRAMES)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    fourcc = cv2.VideoWriter_fourcc(*codec)
-    writer = cv2.VideoWriter(str(output_path), fourcc, fps, (out_w, out_h))
+    if codec == "x264":
+        writer = FfmpegWriter(ffmpeg or "ffmpeg", output_path, fps, (out_w, out_h), crf)
+    else:
+        writer = cv2.VideoWriter(str(output_path), cv2.VideoWriter_fourcc(*codec), fps, (out_w, out_h))
     if not writer.isOpened():
         print(f"  ERROR: cannot create output video {output_path}")
         cap.release()
@@ -191,7 +247,7 @@ def extract_cycle_clip(
 
     duration_s = written / fps
     size_kb = output_path.stat().st_size / 1024
-    print(f"  Wrote {written} frames ({duration_s:.1f}s) at {out_w}x{out_h} → "
+    print(f"  Wrote {written} frames ({duration_s:.1f}s) at {out_w}x{out_h} -> "
           f"{output_path.name} ({size_kb:.0f} KB)")
     return True
 
@@ -222,8 +278,16 @@ def main() -> int:
         print("Run PostProcPh1 on the source project first.")
         return 1
 
+    ffmpeg = args.ffmpeg or shutil.which("ffmpeg")
+    if args.codec == "x264" and not ffmpeg:
+        print("ERROR: --codec x264 needs ffmpeg; install it or give --ffmpeg")
+        return 1
+
     output_dir = args.projects_root / args.output_name
     output_video_dir = output_dir / "videos"
+    if output_video_dir.exists() and any(output_video_dir.iterdir()):
+        print(f"ERROR: {output_video_dir} already has files; use a new --output-name")
+        return 1
 
     print(f"Source project:  {args.project} ({len(videos)} video entries)")
     print(f"Output project:  {args.output_name}")
@@ -277,7 +341,7 @@ def main() -> int:
         ok = extract_cycle_clip(
             video_path, out_video_path,
             cycle["first_frame"], cycle["clip_end_frame"],
-            scale, args.codec,
+            scale, args.codec, args.crf, ffmpeg,
         )
         if not ok:
             continue
@@ -310,9 +374,10 @@ def main() -> int:
         "videos": new_videos,
     }
 
-    # Copy over num_leds / strip_led_counts if present
-    if "num_leds" in source_config:
-        output_config["num_leds"] = source_config["num_leds"]
+    # Copy over settings the later phases use
+    for key in ("num_leds", "max_led_spacing_mm"):
+        if key in source_config:
+            output_config[key] = source_config[key]
 
     output_config_path = output_dir / "config.json"
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -320,13 +385,16 @@ def main() -> int:
         json.dump(output_config, f, indent=4)
         f.write("\n")
 
-    # Copy strip_led_counts.json if it exists
+    # LED counts at the time of recording: given, or copied from the source
+    if args.strip_counts:
+        counts = [int(c) for c in args.strip_counts.split(",")]
+        (output_dir / "strip_led_counts.json").write_text(json.dumps(counts))
+        print(f"\nWrote strip_led_counts.json {counts}")
     strip_counts_src = source_dir / "strip_led_counts.json"
     if not strip_counts_src.exists():
         # Also check in videos subfolder (some projects store it there)
         strip_counts_src = source_dir / "videos" / "strip_led_counts.json"
-    if strip_counts_src.exists():
-        import shutil
+    if not args.strip_counts and strip_counts_src.exists():
         strip_counts_dst = output_dir / "strip_led_counts.json"
         shutil.copy2(strip_counts_src, strip_counts_dst)
         print(f"\nCopied strip_led_counts.json")
@@ -336,7 +404,6 @@ def main() -> int:
     if not intensities_src.exists():
         intensities_src = source_dir / "videos" / "locate_intensities.json"
     if intensities_src.exists():
-        import shutil
         intensities_dst = output_dir / "locate_intensities.json"
         shutil.copy2(intensities_src, intensities_dst)
         print(f"Copied locate_intensities.json")

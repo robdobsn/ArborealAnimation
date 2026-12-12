@@ -33,9 +33,8 @@ projects/*/intermediate/*
 .DS_Store
 Thumbs.db
 
-# Original full-length recordings and pilot clips (too large for git)
-projects/example/videos-found/
-projects/example/videos/GX*.MP4
+# Fire video for the flames animation; downloaded, not redistributed (see README)
+patterns/*.mp4
 
 # Settings the server saves while running
 projects/example/animate_settings.json

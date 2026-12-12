@@ -197,7 +197,9 @@ Open `projects/my_tree/config.json` in a text editor and replace the video entri
 | `led_span_mm` | Horizontal width of the visible LED region from this angle, in mm. |
 | `intensity_percent` | LED brightness used for this recording (100 = full). |
 
-Add one object per video file. More angles and intensity levels give better 3D reconstruction — the example project uses 14 videos covering 8 directions at two intensities.
+Add one object per video file. More angles give better 3D reconstruction — the example project uses 8 videos taken from all round the tree.
+
+A project can also set `max_led_spacing_mm`, the longest LED-to-LED distance along the cable, which Phase 4 uses to spot misplaced LEDs.
 
 ### Step 10: Run the Four Processing Phases
 

@@ -80,4 +80,11 @@ This file is directly compatible with the simulator (`simulator/app.py`).
 
 ## Example Projects
 
-The repository includes an example configuration in `projects/example/` demonstrating the expected project layout and config.json format. Real project folders are excluded from version control via `.gitignore`.
+The repository includes a working example in `projects/example/`: a real outdoor tree of 1570 LEDs on four strings, filmed with a GoPro HERO13 from eight positions around it. Each video is cut down to one complete locate cycle, plus the next cycle's sync pattern, at half resolution in H.264 (about 20 seconds and 4 MB each). `output/led_positions.csv` is what the four phases produce from these clips, so you can run them yourself and compare.
+
+```bash
+cd locate
+./run_parallel_postproc.sh example
+```
+
+The clips were made from the full-length recordings with `scripts/create_example_project.py` (`--codec x264` needs ffmpeg). The map from the clips matches the one from the full-length videos to a median of 11 mm. Real project folders are excluded from version control via `.gitignore`.

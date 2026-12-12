@@ -24,6 +24,12 @@ def run() -> None:
              "Defaults to the value in config.yaml.",
     )
     parser.add_argument(
+        "--projects-root",
+        default=None,
+        help="Folder holding the project folders, e.g. on a server share. "
+             "Defaults to projects_root in config.yaml.",
+    )
+    parser.add_argument(
         "--port",
         type=int,
         default=int(os.environ.get("ARBOREALANIMATION_PORT", "8000")),
@@ -38,6 +44,8 @@ def run() -> None:
 
     if args.project:
         os.environ["ARBOREALANIMATION_PROJECT"] = args.project
+    if args.projects_root:
+        os.environ["ARBOREALANIMATION_PROJECTS_ROOT"] = args.projects_root
 
     uvicorn.run(
         "ledcontrolserver.main:app",

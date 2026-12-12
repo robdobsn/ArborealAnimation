@@ -60,7 +60,7 @@ Current animations:
 - **drips** - rain: drips of light running down the branches and trunk
 - **grow** - light grows from the roots to the branch tips, then drains back
 - **twinkle** - sparkles spread evenly through the tree
-- **flames** - a fire video projected onto the tree
+- **flames** - a fire video projected onto the tree (download the video first; see the main README)
 - **wipe** - a plane of light sweeping through the tree, for checking the LED map
 - **simple_flash** - all LEDs flash on and off
 

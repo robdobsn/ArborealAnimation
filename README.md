@@ -17,33 +17,54 @@ End-to-end toolkit for an addressable LED installation - focusing primarily on m
 
 ## Try it with the example
 
-`projects/example` is a real outdoor tree of 1570 LEDs, filmed from eight positions. No hardware is needed to try the software on it. You need [uv](https://docs.astral.sh/uv/), which installs the right Python by itself, and [Node.js](https://nodejs.org/) 20.19 or later for the web UI.
+`projects/example` is a real outdoor tree of 1570 LEDs, filmed from eight positions. No hardware is needed to try the software on it. It works on Windows, macOS and Linux.
+
+**0. Install the tools** (once):
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| [uv](https://docs.astral.sh/uv/) (installs Python 3.12 itself) | `winget install astral-sh.uv` | `brew install uv` | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| [Node.js](https://nodejs.org/) 20.19+ (web UI only) | `winget install OpenJS.NodeJS.LTS` | `brew install node` | your package manager, or [nodejs.org](https://nodejs.org/) |
+
+Then get the code:
+
+```bash
+git clone https://github.com/robdobsn/ArborealAnimation.git
+cd ArborealAnimation
+```
 
 **1. Find the LEDs in the videos** (a few minutes). This rebuilds `projects/example/output/led_positions.csv`:
 
 ```bash
 cd locate
 uv sync
-./run_parallel_postproc.sh        # Windows PowerShell: .
-un_parallel_postproc.ps1
+./run_parallel_postproc.sh            # macOS, Linux, Git Bash
 ```
+
+In Windows PowerShell, run the last line as `powershell -ExecutionPolicy Bypass -File run_parallel_postproc.ps1` instead.
 
 **2. Render an animation on the map**, as a contact sheet and a video in `projects/example/output/`:
 
 ```bash
-cd server
+cd ../server
 uv sync
 uv run python ../simulator/render.py example spiral --video ../projects/example/output/spiral.mp4
 ```
 
-**3. Start the web UI** and open http://localhost:8000:
+**3. Start the web UI** (still in `server/`) and open http://localhost:8000:
 
 ```bash
-cd server
 uv run ledcontrolserver
 ```
 
 The first start builds the web UI, which needs Node.js. Without an LED controller the server still runs: choose an animation in **Animate** mode, press Start and watch it in the 3D view.
+
+**If something goes wrong**
+
+- *Windows:* the first time the server runs, allow Python through Windows Firewall on private networks, or **Discover** will not find the controller. Cloning into a very deep folder can hit Windows' path-length limit; clone somewhere short such as `C:\src`.
+- *Linux without a desktop* (a server or container): OpenCV may fail with `libGL.so.1: cannot open shared object file`; install it with `sudo apt install libgl1 libglib2.0-0` (Debian/Ubuntu). The pipeline and the renderer need no display; the simulator, mask editors and point-cloud viewer open windows, so they need a desktop.
+- *Intel Macs:* `locate/ViewPointCloud.py` is not available (Open3D has no build for them); use `uv run python -m methods.parallel.InspectPh4 example --save` or the server's 3D view instead.
+- *Library versions:* the `uv.lock` files pin every package, so `uv sync` gives everyone the same versions. Use `uv sync` rather than `pip install`.
 
 ## Workflow Overview
 

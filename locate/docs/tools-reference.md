@@ -60,6 +60,15 @@ uv run python -m methods.parallel.InspectPh4 <project>
 
 ## Processing Tools
 
+### RenumberMap.py
+
+Renumbers a map after LEDs were cut out of the strings, from a few new videos instead of a full re-map. `analyse` finds how many LEDs were removed before each one; `build` writes the new map from the rules in the new project's `renumber.json` (see the docstring).
+
+```powershell
+uv run python tools/RenumberMap.py analyse <new_project> [--show STRING:FIRST:LAST]
+uv run python tools/RenumberMap.py build <new_project> [--write <map.csv>]
+```
+
 ### PostProcPh4.py (legacy)
 
 Legacy Phase 4 triangulation from the sequential method. Not used by the current parallel pipeline — kept for reference. The parallel equivalent is `methods/parallel/PostProcPh4.py`.

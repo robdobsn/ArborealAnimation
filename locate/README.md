@@ -9,9 +9,10 @@ This guide walks through the **entire end-to-end process** — from connecting t
 ```bash
 cd locate
 uv sync
-./run_parallel_postproc.sh        # Windows PowerShell: .
-un_parallel_postproc.ps1
+./run_parallel_postproc.sh            # macOS, Linux, Git Bash
 ```
+
+In Windows PowerShell use `powershell -ExecutionPolicy Bypass -File run_parallel_postproc.ps1` for the last line.
 
 The result is `projects/example/output/led_positions.csv`; the inspection tools in Step 11 work on it too (use `example` as the project name).
 
@@ -294,6 +295,17 @@ uv run python simulator/app.py my_tree
 ```
 
 ---
+
+## After a Repair: Renumbering the Map
+
+Cutting failed LEDs out of a string renumbers every LED after the cut, so the map no longer matches. Rather than filming the whole tree again, record three or so videos at the new strip counts into a new project, run Phases 1-3 on it, and use `tools/RenumberMap.py`:
+
+```powershell
+uv run python tools/RenumberMap.py analyse my_tree_repair      # shows where along each string LEDs were removed
+uv run python tools/RenumberMap.py build my_tree_repair --write ../projects/my_tree/output/led_positions.csv
+```
+
+The shifts it finds go into `renumber.json` in the new project; the tool's docstring describes the file. The old map is kept by the old project, so save a copy before writing over it.
 
 ## Troubleshooting
 

@@ -1,4 +1,4 @@
-# Image for running the LED control server unattended (see devdocs/deploy-benbecula-plan.md).
+# Image for running the LED control server unattended (see compose.yaml).
 # Build from the repository root, which is what compose.yaml does:
 #   docker build -f server/Dockerfile -t robdobsn/arborealanimation .
 

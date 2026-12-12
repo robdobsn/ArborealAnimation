@@ -26,7 +26,7 @@ auto-reload; `--port` (or `ARBOREALANIMATION_PORT`) changes the port. The server
 remembers the controller address and resumes a running animation when it starts.
 
 `Dockerfile`, `compose.yaml` and `rebuildAndRun.sh` here run it in Docker on the
-home server: see [devdocs/deploy-benbecula-plan.md](../devdocs/deploy-benbecula-plan.md).
+home server, with the project folder mounted from outside the image.
 
 ## Development
 

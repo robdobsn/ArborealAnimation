@@ -108,7 +108,7 @@ In this mode it:
 - switches the tree's **power** on and off with the schedule, by fetching a URL (here, a circuit on the home automation server), so the strings draw nothing when dark;
 - reports what it is doing at `/api/health` for monitoring.
 
-[devdocs/deploy-benbecula-plan.md](devdocs/deploy-benbecula-plan.md) describes how mine is set up: the layout on the server, remote access through a Cloudflare tunnel, and everyday tasks such as updating the code or copying over a new map.
+`server/compose.yaml` runs it in Docker on a home server, with the project folder (map, strip counts and saved settings) mounted from outside the image.
 
 ## Quick Start
 
